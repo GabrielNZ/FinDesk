@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import {
   commitmentAmount,
   commitmentStatus,
@@ -11,6 +11,8 @@ import { commitmentInsight } from '../../../../../application/commitment-insight
 import { invoiceVariation } from '../../../../../application/invoice-variation';
 import { DEMO_EXCHANGE_RATE } from '../../../../../fixtures/financas/demo';
 import type { Money } from '../../../../../domain/money';
+import type { CivilDate } from '../../../../../domain/civil-date';
+import type { CommitmentSeries } from '../../../../../domain/finance-facts';
 import type { DemoSnapshot, FinancePreferences } from '../../../../../shared/storage-api';
 import { CategoryStore } from '../statement/category-store.service';
 
@@ -22,12 +24,17 @@ import { CategoryStore } from '../statement/category-store.service';
 })
 export class CommitmentDetail {
   readonly row = input<CommitmentRow | null>(null);
+  readonly historicalSeries = input<CommitmentSeries | null>(null);
+  readonly historyRequested = output<CivilDate>();
   readonly emptyMessage = input('Selecione um dia ou uma pendência para consultar o compromisso.');
   readonly snapshot = input.required<DemoSnapshot>();
   readonly currency = input.required<FinancePreferences['currencyMode']>();
   readonly catalogue = inject(CategoryStore);
   readonly date = formatCivilDate;
   readonly money = (amount: Money | null) => (amount ? formatMoney(amount) : 'Valor não informado');
+  display(amount: Money | null) {
+    return presentCardMoney(amount, this.currency(), this.snapshot().asOf, DEMO_EXCHANGE_RATE);
+  }
   readonly shown = computed(() => {
     const row = this.row();
     return row
@@ -42,13 +49,10 @@ export class CommitmentDetail {
     const row = this.row();
     return row ? commitmentInsight(this.snapshot(), row) : null;
   });
-  readonly frequency = computed(() =>
-    this.insight()?.series
-      ? this.insight()!.series!.frequency === 'monthly'
-        ? 'Mensal'
-        : 'Anual'
-      : 'Não informada',
-  );
+  readonly frequency = computed(() => {
+    const series = this.historicalSeries() ?? this.insight()?.series;
+    return series ? (series.frequency === 'monthly' ? 'Mensal' : 'Anual') : 'Não informada';
+  });
   readonly billDifference = computed(() =>
     presentCardMoney(
       this.insight()?.difference ?? null,
@@ -56,11 +60,6 @@ export class CommitmentDetail {
       this.snapshot().asOf,
       DEMO_EXCHANGE_RATE,
     ),
-  );
-  readonly account = computed(
-    () =>
-      this.snapshot().facts.accounts.find((account) => account.id === this.row()?.accountId)
-        ?.name ?? 'Não informada',
   );
   readonly payment = computed(() => {
     const payment = this.row()?.payment,
@@ -73,6 +72,7 @@ export class CommitmentDetail {
     const row = this.row(),
       payment = this.payment();
     return (
+      this.historicalSeries()?.destination ??
       this.insight()?.series?.destination ??
       (payment?.kind === 'expense' && payment.merchantId
         ? this.catalogue.merchantLabel(payment.merchantId)
@@ -90,8 +90,8 @@ export class CommitmentDetail {
           ?.categories.map((part) => part.categoryId) ?? [])
       : payment?.kind === 'expense'
         ? [payment.categoryId]
-        : this.insight()?.series
-          ? [this.insight()!.series!.categoryId]
+        : (this.historicalSeries() ?? this.insight()?.series)
+          ? [(this.historicalSeries() ?? this.insight()!.series)!.categoryId]
           : [];
     return [...new Set(ids)].map((id) => ({
       id: id ?? 'uncategorized',

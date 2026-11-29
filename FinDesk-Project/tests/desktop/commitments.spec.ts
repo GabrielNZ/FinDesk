@@ -32,7 +32,7 @@ async function launch(profile: string) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('link', { name: 'Finanças', exact: true }).click();
   await page.getByRole('link', { name: 'Compromissos', exact: true }).click();
-  await expect(page.locator('.period-range')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Período de compromissos' })).toBeVisible();
   return { app, page };
 }
 async function choose(page: Page, label: string, value: string) {
@@ -77,18 +77,64 @@ test('D182–D184: calendário maior à esquerda, detalhes grandes, histórico, 
       period: document.querySelector('fd-period-control')?.textContent,
     }));
     const day = parent.locator('[data-calendar-date="2026-10-15"]');
+    await expect(day.locator('.day-visual')).toHaveCount(1);
+    await expect(day.locator('.day-visual')).toHaveAttribute('title', /Energia · Casa/);
     await day.focus();
     await page.keyboard.press('Enter');
     await expect(info.locator('.commitment-value')).toHaveText('R$ 120,00');
+    await expect(info.locator('.primary-facts')).toHaveCount(0);
+    await expect(info.locator('.category-cards .category-card')).toContainText('Casa');
+    await expect(info.locator('.destination-facts')).toContainText('Mensal');
+    await expect(info.locator('header')).toHaveText('Pago');
+    await expect(info.locator('.status')).toHaveClass(/paid/);
+    await expect(info.locator('header')).not.toContainText('Compromisso');
     await expect(info).toContainText('Energia — demonstração');
     await expect(info).toContainText('Casa');
     await expect(info).toContainText('Mensal');
-    await expect(info).toContainText('10 pagamentos registrados');
+    await expect(info.locator('.history-count')).toContainText('10 pagamentos');
+    await expect(info.locator('.history-count')).toHaveAttribute(
+      'aria-label',
+      'Histórico conhecido: 10 pagamentos',
+    );
+    expect(
+      await info
+        .locator('.frequency-heading')
+        .evaluate((heading) =>
+          Math.abs(
+            heading.getBoundingClientRect().top -
+              heading.querySelector('.history-count')!.getBoundingClientRect().top,
+          ),
+        ),
+    ).toBeLessThan(8);
     await expect(info.locator('.variation-section')).toContainText('+R$ 10,00');
     await expect(info.locator('.variation-section')).toContainText('+9,1%');
-    await expect(info.locator('.variation-section')).toContainText('15/07/2026');
-    await expect(info.locator('.variation-section')).toContainText('15/10/2026');
+    expect(
+      await info.locator('.variation-section > strong').evaluate((node) => {
+        const label = node.querySelector('small');
+        return label
+          ? Math.abs(node.getBoundingClientRect().top - label.getBoundingClientRect().top)
+          : 100;
+      }),
+    ).toBeLessThan(20);
     await expect(info.locator('.variation-section')).toContainText('R$ 110,00');
+    await expect(
+      info.getByRole('button', { name: 'Ver registro anterior de 15/07/2026' }),
+    ).toHaveAttribute('title', '15/07/2026');
+    await expect(info.locator('.value-comparison')).toContainText(/R\$ 110,00\s*→\s*R\$ 120,00/);
+    await expect(info).not.toContainText('Pagamento identificado em');
+    const currentTotal = await parent.locator('.interval-total').textContent();
+    await info.getByRole('button', { name: 'Ver registro anterior de 15/07/2026' }).click();
+    await expect(parent.locator('.calendar-navigation h3')).toHaveText('julho de 2026');
+    await expect(parent.locator('[data-calendar-date="2026-07-15"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(info.locator('.commitment-value')).toHaveText('R$ 110,00');
+    await expect(info).toContainText('Registro histórico · 15/07/2026');
+    expect(await parent.locator('.interval-total').textContent()).toBe(currentTotal);
+    await parent.getByRole('button', { name: 'Voltar ao período' }).click();
+    await expect(parent.locator('.calendar-navigation h3')).toHaveText('outubro de 2026');
+    await expect(info.locator('.commitment-value')).toHaveText('R$ 120,00');
     await expect
       .poll(() =>
         panel
@@ -107,14 +153,19 @@ test('D182–D184: calendário maior à esquerda, detalhes grandes, histórico, 
     await choose(page, 'Moeda', 'USD');
     await expect(info.locator('.commitment-value')).toHaveText('US$ 24,00');
     await expect(info.locator('.variation-section')).toContainText('+US$ 2,00');
-    await expect(info).toContainText('10 pagamentos registrados');
+    await expect(info.locator('.value-comparison')).toContainText(/US\$ 22,00\s*→\s*US\$ 24,00/);
+    await expect(info.locator('.history-count')).toContainText('10 pagamentos');
     await choose(page, 'Moeda', 'original');
     const pending = parent.locator('[data-pending-id="bill:commitment-previous-demo"]');
     await pending.click();
     await expect(info.locator('.commitment-value')).toHaveText('R$ 75,00');
     await expect(info).toContainText('Não informado');
-    await expect(info).toContainText('Vencido — pagamento não identificado');
-    await expect(parent.locator('.period-range')).toHaveText('01/10/2026 — 31/10/2026');
+    await expect(info.locator('.status')).toHaveText('Vencido');
+    await expect(parent.locator('.calendar-navigation h3')).toHaveText('outubro de 2026');
+    await expect(parent.getByRole('button', { name: 'Seguir Finanças' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(pending).toHaveAttribute('aria-pressed', 'true');
     await parent.locator('[data-calendar-date="2026-10-16"]').click();
     await expect(info).toContainText('Nenhum compromisso neste dia e filtro');

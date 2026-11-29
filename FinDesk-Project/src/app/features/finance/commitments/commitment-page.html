@@ -24,12 +24,6 @@
           Próximos 30 dias
         </button>
       </div>
-      <span class="period-information"
-        ><span class="period-range">{{
-          range() ? date(range()!.start) + ' — ' + date(range()!.end) : 'Período indisponível'
-        }}</span
-        ><small>Referência fictícia · {{ date(context.snapshot()!.asOf) }}</small></span
-      >
       <div class="view-options" role="group" aria-label="Apresentação dos compromissos">
         @for (view of views; track view.value) {
           <button
@@ -75,21 +69,23 @@
       <ng-template #content let-id>
         @if (id === 'commitment-agenda') {
           <div class="detail-panel" tabindex="-1" (keydown.escape)="clearDetail($event)">
-            @if (day() || pendingId()) {
+            @if (historyTarget()) {
+              <div class="history-return">
+                <button type="button" (click)="returnPeriod()">
+                  <i class="pi pi-arrow-left" aria-hidden="true"></i> Voltar ao período
+                </button>
+              </div>
+            }
+            @if (selectedRows().length > 1) {
               <div
                 class="selection-navigation"
                 role="group"
                 aria-label="Selecionar compromisso"
                 (keydown)="itemKey($event)"
               >
-                <span
-                  >{{ pendingId() ? 'Pendência anterior' : date(day()!) }}
-                  @if (selectedRows().length > 1) {
-                    <small aria-live="polite"
-                      >{{ selectedIndex() + 1 }} de {{ selectedRows().length }}</small
-                    >
-                  }
-                </span>
+                <span aria-live="polite"
+                  >{{ selectedIndex() + 1 }} de {{ selectedRows().length }}</span
+                >
                 @if (selectedRows().length > 1) {
                   <button
                     type="button"
@@ -112,6 +108,8 @@
             }
             <fd-commitment-detail
               [row]="selected()"
+              [historicalSeries]="historyTarget() ? historySeries() : null"
+              (historyRequested)="openHistory($event)"
               [snapshot]="context.snapshot()!"
               [currency]="context.currencyMode()"
               [emptyMessage]="
@@ -173,7 +171,7 @@
                 <i class="pi pi-chevron-right" aria-hidden="true"></i>
               </button>
             </div>
-            <div class="calendar-grid" role="grid" [attr.aria-label]="monthLabel()">
+            <div #calendarGrid class="calendar-grid" role="grid" [attr.aria-label]="monthLabel()">
               <div class="week weekdays" role="row">
                 @for (weekday of ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']; track weekday) {
                   <span role="columnheader">{{ weekday }}</span>
@@ -187,10 +185,10 @@
                         <button
                           type="button"
                           [disabled]="!cell.enabled"
-                          [class.selected]="day() === on"
+                          [class.selected]="(historyTarget()?.dueOn ?? day()) === on"
                           [class.today]="context.snapshot()?.asOf === on"
                           [attr.data-calendar-date]="on"
-                          [attr.aria-pressed]="day() === on"
+                          [attr.aria-pressed]="(historyTarget()?.dueOn ?? day()) === on"
                           [tabIndex]="tabDay() === on ? 0 : -1"
                           [attr.aria-label]="date(on) + ', ' + cell.count + ' compromissos'"
                           (focus)="calendarFocus.set(on)"
@@ -199,7 +197,26 @@
                         >
                           <span>{{ cell.day }}</span>
                           @if (cell.count) {
-                            <small>{{ cell.count }}</small>
+                            <span class="day-visuals" aria-hidden="true">
+                              @for (row of visibleDayRows(on); track row.id) {
+                                <span
+                                  class="day-visual"
+                                  [attr.title]="row.name + ' · ' + dayVisual(row).label"
+                                >
+                                  @if (dayVisual(row).image; as image) {
+                                    <img [src]="image" alt="" />
+                                  } @else {
+                                    <i
+                                      [class]="'pi ' + dayVisual(row).icon"
+                                      [style.color]="dayVisual(row).color"
+                                    ></i>
+                                  }
+                                </span>
+                              }
+                              @if (hiddenDayRows(on); as hidden) {
+                                <span class="day-more">+{{ hidden }}</span>
+                              }
+                            </span>
                           }
                         </button>
                       }

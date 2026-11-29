@@ -52,6 +52,28 @@ Ocorrências com IDs/origem, conta/moeda, data, quantia conhecida ou ausência e
 
 ## Estado
 
+### Revisão visual solicitada em 29/11/2026
+
+Gabriel confirmou manter o número do dia no calendário e trocar a contagem por miniaturas dos compromissos. A quantidade visível acompanha a largura do calendário; quando não couberem todos, `+N` informa quantos faltam. A imagem local de marca identificada para o compromisso tem prioridade; sem ela, aparece o ícone/cor da categoria ou o ícone do tipo. Nesta base, a fatura da conta Nubank usa o ícone local da instituição; não há compromisso Netflix nem imagem Netflix cadastrada. O botão do dia mantém rótulo acessível com data e quantidade total. O detalhe remove a data do topo e o título genérico “Compromisso”, deixando só o indicador de situação; “Vencimento” permanece nos fatos abaixo. A navegação de vários itens conserva posição e setas, sem duplicar a data no topo.
+
+Esta revisão é de apresentação: não altera ocorrências, valores, pagamentos, filtros ou persistência. A direção foi respondida antes da mudança; resultado ainda aguarda revisão de Gabriel.
+
+Na sequência, Gabriel pediu que o dia selecionado tenha borda de 3 px no verde do tema e que o card de detalhes reduza os espaços entre blocos para se aproximar da altura do calendário. A seleção conserva fundo discreto e contraste dos ícones; conteúdo, dados e tamanhos salvos não mudam.
+
+Gabriel pediu retirar da barra superior a linha com o intervalo civil e “Referência fictícia”. Os botões Seguir Finanças/Próximos 30 dias continuam indicando o período ativo. Apenas a apresentação foi removida, sem mudar a consulta.
+
+Na revisão seguinte, Gabriel pediu retirar o bloco Vencimento/Conta de origem do card de informações, transformar as categorias em pequenos cards abaixo do valor, colocar Frequência na mesma linha de Destino e ocultar o título superior de faturas, já identificado por Destino. O nome dos demais compromissos permanece como título. Histórico, variação e situação seguem no card, com espaços reduzidos; datas continuam no calendário, nas pendências e nas referências históricas quando disponíveis. Esta alteração não modifica fatos nem cálculos.
+
+**Comparação e histórico (29/11/2026):** Gabriel pediu que a referência de Energia mostre apenas valor antigo → valor novo, sem datas na linha, e removeu a linha separada “Pagamento identificado em…”. O valor antigo é um botão. Como 15/07 fica fora do intervalo de outubro, Gabriel confirmou abrir julho temporariamente, com o dia 15 selecionado e o registro histórico observado no detalhe; “Voltar ao período” devolve o mês e o item anterior. Esse modo não troca o período salvo nem os totais de outubro. O detalhe histórico identifica a data e não apresenta variação inventada. Comparação usa a moeda de exibição escolhida; registro original permanece intacto. Critério verificado no Electron com ida/volta, seleção, valor e totais.
+
+**Composição compacta final desta revisão:** Gabriel pediu retirar a expressão de pagamento do estado vencido, aproximar Histórico conhecido de Frequência em um card pequeno e pôr o percentual de variação ao lado do valor monetário. O rótulo visível passa a “Vencido”; a regra interna continua distinguindo pagamento observado de ausente, sem criar pagamento. Histórico usa contagem conhecida e não preenche lacunas. Em janela estreita, Destino ocupa a linha inteira e Frequência/Histórico ficam abaixo.
+
+**Refinamento do detalhe:** o indicador Pago recebe cor, borda e fundo verdes. Histórico conhecido perde borda/fundo e passa a texto discreto ao lado de Frequência. Destino ocupa linha própria no tamanho normal para evitar quebra causada pelas três colunas. O botão do valor anterior mostra a data civil no hover (`title`) e mantém nome acessível e navegação por teclado. Sem mudança em regras financeiras ou dados.
+
+**Alinhamento seguinte:** Gabriel pediu Destino e Frequência lado a lado. A contagem de pagamentos aparece junto ao título Frequência, com nome acessível “Histórico conhecido”, sem terceira coluna. Fonte dos valores reduzida para caber no card normal. Em largura muito estreita, os campos empilham para manter legibilidade. Build e dois fluxos Electron de Compromissos passaram; a posição horizontal da contagem foi conferida.
+
+Gabriel aprovou as revisões da F10a em 29/11/2026. O fluxo de Git autoriza commit e push desta entrega; F10b segue para levantamento separado.
+
 Implementação sob D180/D181: ocorrências explícitas e consulta consolidada com uma linha por fatura; crédito separado dos subtotais de obrigações. Totais do recorte incluem os registros selecionados, inclusive pagos no filtro Todos, e são chamados Subtotal conhecido, não saldo a pagar. Pendências anteriores independem de filtro de situação/dia e não entram no subtotal do intervalo. Filtro Todos inicial; data/detalhe temporários, moeda preserva o detalhe. Modo e período salvos separadamente dos layouts existentes.
 
 Agregado formato 3/seed 5 exige commitments e aceita legados formato 1/seeds 1–3 e formato 2/seed 4. Acrescenta somente as quatro ocorrências autorizadas em uma transação; não muda movimentos, compras, faturas ou auxiliares. Reabertura idempotente; restauração explícita repõe as ocorrências e preserva preferências/layouts. Schemas SQLite continuam demo 6/preferências 3. Vínculo de pagamento exige despesa observada da mesma conta/moeda e valor integral; um movimento não paga duas ocorrências. Associação manual/parcial/de outra conta exige regras próprias em próximas entregas.

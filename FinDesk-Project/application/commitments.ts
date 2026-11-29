@@ -161,7 +161,7 @@ export function commitmentStatus(row: CommitmentRow, asOf: CivilDate): string {
     : row.status === 'credit'
       ? 'Crédito na fatura'
       : row.status === 'overdue'
-        ? 'Vencido — pagamento não identificado'
+        ? 'Vencido'
         : row.dueOn === asOf
           ? 'Vence hoje'
           : 'A vencer';
