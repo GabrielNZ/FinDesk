@@ -33,16 +33,29 @@ export class DashboardCard {
   constructor() {
     afterRenderEffect((cleanup) => {
       if (!this.fitContent()) return;
-      const content = this.body()?.nativeElement.firstElementChild;
-      if (!(content instanceof HTMLElement)) return;
-      const measure = () =>
+      const body = this.body()?.nativeElement;
+      if (!body) return;
+      let content: HTMLElement | null = null;
+      const resize = new ResizeObserver(() => measure());
+      const measure = () => {
+        const next = body.firstElementChild;
+        if (!(next instanceof HTMLElement)) return;
+        if (next !== content) {
+          resize.disconnect();
+          content = next;
+          resize.observe(content);
+        }
         untracked(() =>
-          this.contentHeight.emit(Math.ceil(content.getBoundingClientRect().height) + 2),
+          this.contentHeight.emit(Math.ceil(content!.getBoundingClientRect().height) + 2),
         );
+      };
+      const mutations = new MutationObserver(measure);
+      mutations.observe(body, { childList: true });
       measure();
-      const observer = new ResizeObserver(measure);
-      observer.observe(content);
-      cleanup(() => observer.disconnect());
+      cleanup(() => {
+        mutations.disconnect();
+        resize.disconnect();
+      });
     });
   }
 

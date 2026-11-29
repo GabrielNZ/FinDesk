@@ -8,6 +8,13 @@
     }
   } @else {
     <div class="commitment-tools">
+      <button
+        type="button"
+        class="add-commitment"
+        (click)="showForm.set(true); saveNotice.set(null)"
+      >
+        <i class="pi pi-plus" aria-hidden="true"></i> Adicionar compromisso
+      </button>
       <div class="period-options" role="group" aria-label="Período de compromissos">
         <button
           type="button"
@@ -64,61 +71,76 @@
         {{ saveError() }} <button type="button" (click)="save({})">Tentar salvar novamente</button>
       </p>
     }
+    @if (saveNotice(); as notice) {
+      <div class="save-notice" role="status">
+        {{ notice.outside ? 'Compromisso salvo fora da consulta atual.' : 'Compromisso salvo.' }}
+        @if (notice.outside) {
+          <button type="button" (click)="openSaved(notice.id)">Ver compromisso</button>
+        }
+        <button type="button" aria-label="Fechar aviso" (click)="saveNotice.set(null)">
+          <i class="pi pi-times" aria-hidden="true"></i>
+        </button>
+      </div>
+    }
     @if (query(); as value) {
       <fd-card-board [content]="content" [displayOnly]="only()" />
       <ng-template #content let-id>
         @if (id === 'commitment-agenda') {
-          <div class="detail-panel" tabindex="-1" (keydown.escape)="clearDetail($event)">
-            @if (historyTarget()) {
-              <div class="history-return">
-                <button type="button" (click)="returnPeriod()">
-                  <i class="pi pi-arrow-left" aria-hidden="true"></i> Voltar ao período
-                </button>
-              </div>
-            }
-            @if (selectedRows().length > 1) {
-              <div
-                class="selection-navigation"
-                role="group"
-                aria-label="Selecionar compromisso"
-                (keydown)="itemKey($event)"
-              >
-                <span aria-live="polite"
-                  >{{ selectedIndex() + 1 }} de {{ selectedRows().length }}</span
+          @if (showForm()) {
+            <fd-commitment-form (closed)="closeForm()" (created)="created($event)" />
+          } @else {
+            <div class="detail-panel" tabindex="-1" (keydown.escape)="clearDetail($event)">
+              @if (historyTarget() || revealTarget()) {
+                <div class="history-return">
+                  <button type="button" (click)="returnPeriod()">
+                    <i class="pi pi-arrow-left" aria-hidden="true"></i> Voltar ao período
+                  </button>
+                </div>
+              }
+              @if (selectedRows().length > 1) {
+                <div
+                  class="selection-navigation"
+                  role="group"
+                  aria-label="Selecionar compromisso"
+                  (keydown)="itemKey($event)"
                 >
-                @if (selectedRows().length > 1) {
-                  <button
-                    type="button"
-                    aria-label="Compromisso anterior"
-                    [disabled]="selectedIndex() === 0"
-                    (click)="moveItem(-1)"
+                  <span aria-live="polite"
+                    >{{ selectedIndex() + 1 }} de {{ selectedRows().length }}</span
                   >
-                    <i class="pi pi-chevron-left" aria-hidden="true"></i>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Próximo compromisso"
-                    [disabled]="selectedIndex() === selectedRows().length - 1"
-                    (click)="moveItem(1)"
-                  >
-                    <i class="pi pi-chevron-right" aria-hidden="true"></i>
-                  </button>
-                }
-              </div>
-            }
-            <fd-commitment-detail
-              [row]="selected()"
-              [historicalSeries]="historyTarget() ? historySeries() : null"
-              (historyRequested)="openHistory($event)"
-              [snapshot]="context.snapshot()!"
-              [currency]="context.currencyMode()"
-              [emptyMessage]="
-                day()
-                  ? 'Nenhum compromisso neste dia e filtro.'
-                  : 'Selecione um dia ou uma pendência para consultar o compromisso.'
-              "
-            />
-          </div>
+                  @if (selectedRows().length > 1) {
+                    <button
+                      type="button"
+                      aria-label="Compromisso anterior"
+                      [disabled]="selectedIndex() === 0"
+                      (click)="moveItem(-1)"
+                    >
+                      <i class="pi pi-chevron-left" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Próximo compromisso"
+                      [disabled]="selectedIndex() === selectedRows().length - 1"
+                      (click)="moveItem(1)"
+                    >
+                      <i class="pi pi-chevron-right" aria-hidden="true"></i>
+                    </button>
+                  }
+                </div>
+              }
+              <fd-commitment-detail
+                [row]="selected()"
+                [historicalSeries]="historyTarget() ? historySeries() : null"
+                (historyRequested)="openHistory($event)"
+                [snapshot]="context.snapshot()!"
+                [currency]="context.currencyMode()"
+                [emptyMessage]="
+                  day()
+                    ? 'Nenhum compromisso neste dia e filtro.'
+                    : 'Selecione um dia ou uma pendência para consultar o compromisso.'
+                "
+              />
+            </div>
+          }
         } @else {
           <section class="calendar" aria-label="Calendário de compromissos">
             <div class="calendar-heading">
@@ -185,10 +207,14 @@
                         <button
                           type="button"
                           [disabled]="!cell.enabled"
-                          [class.selected]="(historyTarget()?.dueOn ?? day()) === on"
+                          [class.selected]="
+                            (revealTarget()?.dueOn ?? historyTarget()?.dueOn ?? day()) === on
+                          "
                           [class.today]="context.snapshot()?.asOf === on"
                           [attr.data-calendar-date]="on"
-                          [attr.aria-pressed]="(historyTarget()?.dueOn ?? day()) === on"
+                          [attr.aria-pressed]="
+                            (revealTarget()?.dueOn ?? historyTarget()?.dueOn ?? day()) === on
+                          "
                           [tabIndex]="tabDay() === on ? 0 : -1"
                           [attr.aria-label]="date(on) + ', ' + cell.count + ' compromissos'"
                           (focus)="calendarFocus.set(on)"

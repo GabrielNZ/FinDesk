@@ -33,6 +33,7 @@ import {
   parseInvoiceCardsLayoutRequest,
   parseCommitmentCardsLayoutRequest,
   parseCommitmentPreferencesRequest,
+  parseCommitmentRequest,
   StorageFailure,
 } from './storage/contracts';
 import { storageDirectory } from './storage/paths';
@@ -177,6 +178,18 @@ async function start(): Promise<void> {
     try {
       return (
         storage?.saveCommitmentPreferences(parseCommitmentPreferencesRequest(args[0])) ??
+        failure(new StorageFailure('unavailable'))
+      );
+    } catch (error) {
+      return failure(error);
+    }
+  });
+  ipcMain.handle(STORAGE_CHANNELS.createCommitment, (event, ...args: unknown[]) => {
+    if (!trustedSender(event) || args.length !== 1)
+      return failure(new StorageFailure('invalid-request'));
+    try {
+      return (
+        storage?.createCommitment(parseCommitmentRequest(args[0])) ??
         failure(new StorageFailure('unavailable'))
       );
     } catch (error) {

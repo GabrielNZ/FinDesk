@@ -277,6 +277,18 @@ export function validateFacts(facts: FinanceFacts): void {
     const account = requireFact(accounts, occurrence.accountId);
     civilDate(occurrence.dueOn);
     validateOrigin(occurrence.origin);
+    if (
+      occurrence.destination !== undefined &&
+      occurrence.destination !== null &&
+      (!occurrence.destination.trim() || occurrence.destination.length > 160)
+    )
+      throw new RangeError('Destino do compromisso inválido.');
+    if (
+      occurrence.categoryId !== undefined &&
+      occurrence.categoryId !== null &&
+      !occurrence.categoryId.trim()
+    )
+      throw new RangeError('Categoria do compromisso inválida.');
     if (occurrence.seriesId != null) {
       if (
         requireFact(series, occurrence.seriesId).accountId !== occurrence.accountId ||

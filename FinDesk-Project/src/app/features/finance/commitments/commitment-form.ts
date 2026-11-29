@@ -1,0 +1,91 @@
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  output,
+  signal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { civilDate } from '../../../../../domain/civil-date';
+import { parseExpenseAmount } from '../../../../../application/expenses';
+import { parseCreateCommitment } from '../../../../../application/commitment-creation';
+import { FinanceContext } from '../finance-context.service';
+import { CategoryStore } from '../statement/category-store.service';
+import type { CreateCommitment } from '../../../../../shared/commitments';
+
+@Component({
+  selector: 'fd-commitment-form',
+  imports: [FormsModule],
+  templateUrl: './commitment-form.html',
+  styleUrl: './commitment-form.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(keydown.escape)': 'cancel($event)' },
+})
+export class CommitmentForm {
+  readonly context = inject(FinanceContext);
+  readonly catalogue = inject(CategoryStore);
+  readonly closed = output<void>();
+  readonly created = output<string>();
+  readonly name = signal('');
+  readonly amount = signal('');
+  readonly dueOn = signal(this.context.snapshot()!.asOf as string);
+  readonly accountId = signal(
+    this.context.account()?.id ?? this.context.snapshot()!.facts.accounts[0]?.id ?? '',
+  );
+  readonly destination = signal('');
+  readonly categoryId = signal<string | null>(null);
+  readonly busy = signal(false);
+  readonly error = signal<string | null>(null);
+  private attempt: { input: string; requestId: string } | null = null;
+
+  constructor() {
+    if (!this.catalogue.value()) void this.catalogue.load();
+    afterNextRender(() =>
+      document
+        .querySelector<HTMLInputElement>('fd-commitment-form [name="name"]')
+        ?.focus({ preventScroll: true }),
+    );
+  }
+
+  cancel(event?: Event) {
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (!this.busy()) this.closed.emit();
+  }
+  async save() {
+    if (this.busy()) return;
+    this.error.set(null);
+    let input: CreateCommitment;
+    try {
+      const base = {
+        accountId: this.accountId(),
+        dueOn: civilDate(this.dueOn()),
+        amountMinor: parseExpenseAmount(this.amount()),
+        name: this.name().trim(),
+        destination: this.destination().trim() || null,
+        categoryId: this.categoryId(),
+      };
+      const serialized = JSON.stringify(base);
+      if (this.attempt?.input !== serialized)
+        this.attempt = { input: serialized, requestId: crypto.randomUUID() };
+      input = parseCreateCommitment({ ...base, requestId: this.attempt.requestId });
+    } catch (cause) {
+      this.error.set(cause instanceof Error ? cause.message : 'Revise os campos.');
+      return;
+    }
+    this.busy.set(true);
+    try {
+      const result = await window.finDesk!.storage.createCommitment(input);
+      if (!result.ok) throw new Error(result.error.message);
+      this.context.snapshot.set(result.value.snapshot);
+      this.created.emit(result.value.commitmentId);
+    } catch (cause) {
+      this.error.set(
+        cause instanceof Error ? cause.message : 'Não foi possível salvar o compromisso.',
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

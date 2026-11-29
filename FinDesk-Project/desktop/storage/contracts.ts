@@ -2,6 +2,7 @@ import { civilDate } from '../../domain/civil-date';
 import { validateFacts } from '../../domain/finance';
 import { snapshotShape } from './snapshot-shape';
 import { parseCommitmentPreferences } from '../../application/commitment-preferences';
+import { parseCreateCommitment } from '../../application/commitment-creation';
 import { parseCardLayout } from '../../application/card-layout';
 import type { CardLayout } from '../../shared/card-layout';
 import { parseStatementLayout } from '../../application/statement-layout';
@@ -206,6 +207,7 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
 }
 
 export type StorageOperation =
+  | 'create-commitment'
   | 'read-commitment-cards-layout'
   | 'save-commitment-cards-layout'
   | 'read-commitment-preferences'
@@ -317,6 +319,13 @@ export function parseExpenseRequest(value: unknown) {
     throw new StorageFailure('invalid-request');
   }
 }
+export function parseCommitmentRequest(value: unknown) {
+  try {
+    return parseCreateCommitment(value);
+  } catch {
+    throw new StorageFailure('invalid-request');
+  }
+}
 export function parseExpenseEditRead(value: unknown) {
   try {
     return parseExpenseEditId(value);
@@ -361,6 +370,7 @@ export function validateRequest(value: unknown): WorkerRequest {
     !Number.isSafeInteger(data['id']) ||
     (data['id'] as number) < 1 ||
     ![
+      'create-commitment',
       'read-invoice-cards-layout',
       'read-commitment-cards-layout',
       'save-commitment-cards-layout',
@@ -398,7 +408,8 @@ export function validateRequest(value: unknown): WorkerRequest {
     Object.keys(data).some((key) => !['id', 'operation', 'payload'].includes(key))
   )
     throw new StorageFailure('invalid-request');
-  if (data['operation'] === 'delete-expense' || data['operation'] === 'recover-expense')
+  if (data['operation'] === 'create-commitment') parseCommitmentRequest(data['payload']);
+  else if (data['operation'] === 'delete-expense' || data['operation'] === 'recover-expense')
     parseExpenseLifecycleRequest(data['payload']);
   else if (data['operation'] === 'read-expense-edit') parseExpenseEditRead(data['payload']);
   else if (data['operation'] === 'edit-expense') parseExpenseEditRequest(data['payload']);

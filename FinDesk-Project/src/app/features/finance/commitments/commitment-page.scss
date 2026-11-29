@@ -21,6 +21,27 @@
   border: 1px solid var(--fd-border);
   border-radius: 8px;
 }
+.add-commitment {
+  border: 1px solid var(--fd-accent);
+  color: var(--fd-accent);
+  background: #a9c8b516;
+}
+.add-commitment i {
+  margin-right: 5px;
+  font-size: 10px;
+}
+.save-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: var(--fd-text);
+  font-size: 12px;
+}
+.save-notice button {
+  color: var(--fd-accent);
+}
 button {
   font: inherit;
   color: var(--fd-muted);

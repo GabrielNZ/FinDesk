@@ -1,5 +1,9 @@
 import { Worker } from 'node:worker_threads';
-import type { CommitmentPreferences } from '../../shared/commitments';
+import type {
+  CommitmentPreferences,
+  CreateCommitment,
+  CommitmentCreated,
+} from '../../shared/commitments';
 import type {
   ExpenseLifecycleRequest,
   ExpenseLifecycleResult,
@@ -32,6 +36,9 @@ import type {
 
 /** Canal interno para um único worker; sem SQL, eval ou caminho em mensagens. */
 export class StorageClient {
+  createCommitment(value: CreateCommitment): Promise<StorageResult<CommitmentCreated>> {
+    return this.request('create-commitment', value);
+  }
   getCommitmentCardsLayout(): Promise<StorageResult<CardLayout | null>> {
     return this.request('read-commitment-cards-layout');
   }

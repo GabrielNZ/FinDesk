@@ -122,6 +122,8 @@ export interface SourceCoverage {
 /** Ocorrência explícita de conta; não gera novas ocorrências ou débito de caixa. */
 export interface CommitmentOccurrence {
   readonly seriesId?: string | null;
+  readonly destination?: string | null;
+  readonly categoryId?: string | null;
   readonly id: string;
   readonly name: string;
   readonly accountId: string;

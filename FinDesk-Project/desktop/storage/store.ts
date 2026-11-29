@@ -63,6 +63,8 @@ import {
   parseCommitmentPreferences,
 } from '../../application/commitment-preferences';
 import type { CommitmentPreferences } from '../../shared/commitments';
+import type { CommitmentCreated } from '../../shared/commitments';
+import { parseCreateCommitment, planCommitment } from '../../application/commitment-creation';
 import type { DemoSnapshot, FinancePreferences, StorageInfo } from '../../shared/storage-api';
 import { parsePreferences, parseStoredJson, StorageFailure, validateSnapshot } from './contracts';
 import { DEMO_MIGRATIONS, migrate, PREFERENCE_MIGRATIONS } from './migrations';
@@ -107,6 +109,36 @@ function transaction<T>(database: DatabaseSync, operation: () => T): T {
 export class DemoStore {
   private demo: DatabaseSync | undefined;
   private preferences: DatabaseSync | undefined;
+
+  createCommitment(value: unknown): CommitmentCreated {
+    let input;
+    try {
+      input = parseCreateCommitment(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    const [demo] = this.requireOpen();
+    return transaction(demo, () => {
+      const snapshot = this.readDemo();
+      let result;
+      try {
+        result = planCommitment(snapshot, this.readCategories(), input, randomUUID());
+      } catch {
+        throw new StorageFailure('invalid-request');
+      }
+      if (result.snapshot === snapshot) return result;
+      validateSnapshot(result.snapshot);
+      if (
+        Number(
+          demo
+            .prepare('UPDATE demo_state SET payload = ? WHERE singleton = 1')
+            .run(JSON.stringify(result.snapshot)).changes,
+        ) !== 1
+      )
+        throw new StorageFailure('corrupt');
+      return result;
+    });
+  }
 
   constructor(directory: string) {
     if (!isAbsolute(directory)) throw new StorageFailure('unavailable');

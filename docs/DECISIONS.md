@@ -406,6 +406,8 @@ Fontes consultadas em 28/10/2026:
 
 ## Perguntas aguardando resposta e pesquisas futuras
 
+**D185–D187 — F10b, confirmadas por Gabriel em 29/11/2026:** cadastro avulso pelo botão em Compromissos, formulário completo no painel direito e retorno do detalhe ao fechar. Nome, valor positivo, vencimento, conta, destino e categoria opcional; obrigação sem pagamento e sem efeito no saldo. Datas passadas/futuras sob a referência fixa de 29/10/2026. Ao salvar fora dos filtros, manter consulta e oferecer Ver compromisso temporário com Voltar ao período; dentro dos filtros, selecionar o dia. Critérios em [CADASTRO_COMPROMISSO.md](financas/CADASTRO_COMPROMISSO.md). Marcar pago e recorrências continuam pendentes.
+
 **D134 — minigráfico acumulado da F07a, confirmado por Gabriel em 07/11/2026:** linha de gastos acumulados ao longo dos dias, atual e anterior quando houver cobertura, com seta na ponta da linha atual. Despesas somam no dia; sem nova despesa o acumulado permanece horizontal. Não preencher histórico ausente com zeros; manter intervalos equivalentes, moedas, filtros e base fictícia atuais. Substitui barras/colunas da revisão anterior.
 
 Angular/PrimeNG e barra nativa continuam confirmados em D07/D08. A limpeza de conteúdo foi acordada em D12, e a logo original foi aplicada conforme D10. Em 29/10/2026, Gabriel aprovou explicitamente o conjunto atual (casca, ajustes, F00 e reorganização) e autorizou commit e push. F01a não foi iniciada por essa tarefa de registro Git.

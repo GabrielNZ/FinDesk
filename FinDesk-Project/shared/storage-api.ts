@@ -1,5 +1,6 @@
 import type { CivilDate } from '../domain/civil-date';
 import type { CommitmentPreferences } from './commitments';
+import type { CreateCommitment, CommitmentCreated } from './commitments';
 import type { FinanceFacts } from '../domain/finance-facts';
 import type { CardLayout } from './card-layout';
 import type { StatementLayout } from './statement-layout';
@@ -57,6 +58,7 @@ export interface StorageInfo {
 }
 
 export interface StorageApi {
+  createCommitment(value: CreateCommitment): Promise<StorageResult<CommitmentCreated>>;
   getCommitmentCardsLayout(): Promise<StorageResult<CardLayout | null>>;
   saveCommitmentCardsLayout(value: CardLayout): Promise<StorageResult<CardLayout>>;
   getCommitmentPreferences(): Promise<StorageResult<CommitmentPreferences>>;
@@ -95,6 +97,7 @@ export interface StorageApi {
 }
 
 export const STORAGE_CHANNELS = {
+  createCommitment: 'findesk:commitment-create',
   readCommitmentCardsLayout: 'findesk:commitment-cards-layout-read',
   saveCommitmentCardsLayout: 'findesk:commitment-cards-layout-save',
   readCommitmentPreferences: 'findesk:commitment-preferences-read',

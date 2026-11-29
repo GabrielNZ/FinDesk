@@ -74,6 +74,7 @@ export class CommitmentDetail {
     return (
       this.historicalSeries()?.destination ??
       this.insight()?.series?.destination ??
+      row?.occurrence?.destination ??
       (payment?.kind === 'expense' && payment.merchantId
         ? this.catalogue.merchantLabel(payment.merchantId)
         : row?.invoice
@@ -92,7 +93,9 @@ export class CommitmentDetail {
         ? [payment.categoryId]
         : (this.historicalSeries() ?? this.insight()?.series)
           ? [(this.historicalSeries() ?? this.insight()!.series)!.categoryId]
-          : [];
+          : row?.occurrence?.categoryId !== undefined
+            ? [row.occurrence.categoryId]
+            : [];
     return [...new Set(ids)].map((id) => ({
       id: id ?? 'uncategorized',
       name:

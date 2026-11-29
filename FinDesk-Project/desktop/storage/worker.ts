@@ -17,6 +17,9 @@ try {
       id = request.id;
       let value: unknown;
       switch (request.operation) {
+        case 'create-commitment':
+          value = store.createCommitment(request.payload);
+          break;
         case 'read-commitment-cards-layout':
           value = store.readCommitmentCardsLayout();
           break;

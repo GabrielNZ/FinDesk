@@ -199,6 +199,110 @@ test('D182–D184: calendário maior à esquerda, detalhes grandes, histórico, 
   }
 });
 
+test('F10b: cadastro avulso dentro/fora da consulta preserva saldo e permite ver o registro', async () => {
+  test.setTimeout(90_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const current = await launch(profile);
+    app = current.app;
+    const page = current.page,
+      parent = page.locator('fd-commitment-page');
+    await parent.getByRole('button', { name: 'Adicionar compromisso' }).click();
+    await expect(parent.locator('fd-commitment-form [name="name"]')).toBeFocused();
+    const form = parent.locator('fd-commitment-form');
+    const panel = parent.locator('[data-card-id="commitment-agenda"]');
+    const originalLayout = await page.evaluate(async () =>
+      window.finDesk!.storage.getCommitmentCardsLayout(),
+    );
+    const contained = () =>
+      form.evaluate((node) => {
+        const formBox = node.getBoundingClientRect();
+        const cardBox = node.closest('[data-card-id]')!.getBoundingClientRect();
+        return (
+          formBox.left >= cardBox.left - 1 &&
+          formBox.right <= cardBox.right + 1 &&
+          formBox.bottom <= cardBox.bottom - 1
+        );
+      });
+    await expect.poll(contained).toBe(true);
+    expect(
+      await page.evaluate(async () => window.finDesk!.storage.getCommitmentCardsLayout()),
+    ).toEqual(originalLayout);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1200, 920));
+    await expect.poll(contained).toBe(true);
+    await panel.locator('.card-shell').focus();
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect.poll(contained).toBe(true);
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(contained).toBe(true);
+    await panel.screenshot({ path: 'test-results/f10b-form-compact.png' });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(900, 920));
+    await expect.poll(contained).toBe(true);
+    await panel.locator('.card-shell').focus();
+    await page.keyboard.press('Shift+ArrowUp');
+    await expect.poll(contained).toBe(true);
+    await page.keyboard.press('Shift+ArrowDown');
+    await expect.poll(contained).toBe(true);
+    await parent.screenshot({ path: 'test-results/f10b-form-narrow.png' });
+    await form.locator('[name="name"]').focus();
+    await page.keyboard.press('Escape');
+    await expect(parent.locator('fd-commitment-form')).toHaveCount(0);
+    await expect(parent.getByRole('button', { name: 'Adicionar compromisso' })).toBeFocused();
+    const before = await page.evaluate(async () => window.finDesk!.storage.getDemo());
+    const create = async (name: string, dueOn: string) => {
+      await parent.getByRole('button', { name: 'Adicionar compromisso' }).click();
+      const form = parent.locator('fd-commitment-form');
+      await form.locator('[name="name"]').fill(name);
+      await form.locator('[name="amount"]').fill('12,34');
+      await form.locator('[name="dueOn"]').fill(dueOn);
+      await form.locator('[name="destination"]').fill('Destino fictício');
+      await form.locator('[name="category"]').selectOption('casa');
+      if (name === 'Consulta outubro')
+        await parent.screenshot({ path: 'test-results/f10b-form-wide.png' });
+      await form.getByRole('button', { name: 'Salvar compromisso' }).click();
+      await expect(form).toHaveCount(0);
+    };
+    await create('Consulta outubro', '2026-10-20');
+    await expect(parent.locator('[data-calendar-date="2026-10-20"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(parent.locator('fd-commitment-detail')).toContainText('Destino fictício');
+    await create('Consulta novembro', '2026-11-20');
+    await expect(parent.locator('.save-notice')).toContainText('fora da consulta atual');
+    await parent.getByRole('button', { name: 'Ver compromisso' }).click();
+    await expect(parent.locator('.calendar-navigation h3')).toHaveText('novembro de 2026');
+    await expect(parent.locator('[data-calendar-date="2026-11-20"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(parent.locator('fd-commitment-detail')).toContainText('Consulta novembro');
+    await parent.getByRole('button', { name: 'Voltar ao período' }).click();
+    await expect(parent.locator('.calendar-navigation h3')).toHaveText('outubro de 2026');
+    const after = await page.evaluate(async () => window.finDesk!.storage.getDemo());
+    expect(after.ok && before.ok).toBe(true);
+    if (after.ok && before.ok) {
+      expect(after.value.facts.movements).toEqual(before.value.facts.movements);
+      expect(after.value.facts.commitments?.length).toBe(
+        (before.value.facts.commitments?.length ?? 0) + 2,
+      );
+    }
+    await app.close();
+    app = undefined;
+    const reopened = await launch(profile);
+    app = reopened.app;
+    const stored = await reopened.page.evaluate(async () => window.finDesk!.storage.getDemo());
+    expect(
+      stored.ok &&
+        stored.value.facts.commitments?.some((item) => item.name === 'Consulta novembro'),
+    ).toBe(true);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
 test('D183: um compromisso por vez, setas/teclado, reorganização, persistência e erro recuperável', async () => {
   test.setTimeout(120_000);
   const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));

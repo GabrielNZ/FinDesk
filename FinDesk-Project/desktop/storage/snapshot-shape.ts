@@ -203,7 +203,16 @@ const currentSnapshot = shape({
   seedVersion: oneOf(6),
   facts: shape({
     ...refundFields,
-    commitments: list(shape({ ...occurrenceFields, seriesId: nullable(text) })),
+    commitments: list(
+      (value) =>
+        shape({ ...occurrenceFields, seriesId: nullable(text) })(value) ||
+        shape({
+          ...occurrenceFields,
+          seriesId: nullable(text),
+          destination: nullable(text),
+          categoryId: nullable(text),
+        })(value),
+    ),
     commitmentSeries: list(
       shape({
         id: text,
