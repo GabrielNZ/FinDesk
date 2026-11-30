@@ -1,8 +1,13 @@
 # Estado do FinDesk
 
-Atualizado em **29/11/2026** (America/Sao_Paulo).
+Atualizado em **30/11/2026** (America/Sao_Paulo).
 
 ## Situação atual
+
+- **F10b — Cadastro de compromisso avulso, aprovada em 30/11/2026:** Gabriel respondeu “Vamos para o proximo”, aprovando a entrega D185–D187 e a correção de altura natural do formulário. O código já está registrado no commit `c29e658` — `feat(financas): adiciona cadastro de compromisso avulso`, recebido do remoto em 29/11; HEAD e origin/master conferidos iguais após fetch em 30/11, árvore limpa e nenhum código novo para commitar. Evidências anteriores válidas reutilizadas, sem repetir suítes por aprovação/documentação. Este registro de aprovação será enviado pela política vigente de push após cada entrega aprovada para https://github.com/GabrielNZ/FinDesk.git.
+- **Continuidade autorizada em 30/11/2026:** levantamento da próxima pequena entrega. Proposta do Codex: **F10c — Edição de compromisso avulso**, reaproveitando o painel direito e mantendo caixa/identidade/origem. Escopo e escolhas relevantes serão apresentados nas caixinhas antes da implementação dependente; ainda não confirmados. Marcar pago permanece em entrega própria, sem decisão presumida a partir desta continuidade.
+
+### Histórico da implementação da F10b (aprovação posterior registrada acima)
 
 - **F10b — Ajuste do formulário redimensionável, pronto para revisão em 29/11/2026:** Gabriel apontou que Destino, Categoria e ações escapavam da borda do card ao abrir o cadastro e após resize. O observador de altura natural agora acompanha a substituição do detalhe pelo formulário; a expansão é temporária e a altura salva permanece intacta. Capturas do card compacto e da janela estreita inspecionadas. Build completo, tipagem dos testes, lint/formatação pertinentes, `git diff --check` e fluxo Electron F10b passaram; o fluxo verifica conteúdo dentro da borda após mudanças de largura e altura. Esta correção integra a F10b ainda não aprovada; sem commit/push.
 
