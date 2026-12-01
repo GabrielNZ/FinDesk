@@ -63,7 +63,13 @@ import {
   parseCommitmentPreferences,
 } from '../../application/commitment-preferences';
 import type { CommitmentPreferences } from '../../shared/commitments';
-import type { CommitmentCreated } from '../../shared/commitments';
+import type { CommitmentCreated, CommitmentEditDraft } from '../../shared/commitments';
+import {
+  editableCommitment,
+  parseCommitmentEditId,
+  parseEditCommitment,
+  planCommitmentEdit,
+} from '../../application/commitment-editing';
 import { parseCreateCommitment, planCommitment } from '../../application/commitment-creation';
 import type { DemoSnapshot, FinancePreferences, StorageInfo } from '../../shared/storage-api';
 import { parsePreferences, parseStoredJson, StorageFailure, validateSnapshot } from './contracts';
@@ -120,12 +126,26 @@ export class DemoStore {
     const [demo] = this.requireOpen();
     return transaction(demo, () => {
       const snapshot = this.readDemo();
+      const payload = JSON.stringify(input);
+      const prior = demo
+        .prepare('SELECT payload, commitment_id FROM commitment_requests WHERE request_id = ?')
+        .get(input.requestId);
+      if (prior) {
+        if (prior['payload'] !== payload) throw new StorageFailure('invalid-request');
+        const commitmentId = prior['commitment_id'] as string;
+        if (!snapshot.facts.commitments?.some((item) => item.id === commitmentId))
+          throw new StorageFailure('corrupt');
+        return { commitmentId, snapshot };
+      }
       let result;
       try {
         result = planCommitment(snapshot, this.readCategories(), input, randomUUID());
       } catch {
         throw new StorageFailure('invalid-request');
       }
+      demo
+        .prepare('INSERT INTO commitment_requests VALUES (?, ?, ?)')
+        .run(input.requestId, result.commitmentId, payload);
       if (result.snapshot === snapshot) return result;
       validateSnapshot(result.snapshot);
       if (
@@ -137,6 +157,104 @@ export class DemoStore {
       )
         throw new StorageFailure('corrupt');
       return result;
+    });
+  }
+
+  private commitmentEditDraft(id: string): CommitmentEditDraft {
+    const snapshot = this.readDemo();
+    const item = snapshot.facts.commitments?.find((row) => row.id === id);
+    if (!item || !editableCommitment(item)) throw new StorageFailure('invalid-request');
+    const revision = this.commitmentRevision(id);
+    return {
+      commitmentId: id,
+      snapshot,
+      token: createHash('sha256')
+        .update(JSON.stringify([item, revision]))
+        .digest('hex'),
+    };
+  }
+  private commitmentRevision(id: string): number {
+    const revision = this.requireOpen()[0]
+      .prepare(
+        'SELECT coalesce(max(revision), 0) AS revision FROM commitment_edits WHERE commitment_id = ?',
+      )
+      .get(id)?.['revision'];
+    if (!Number.isSafeInteger(revision) || (revision as number) < 0)
+      throw new StorageFailure('corrupt');
+    return revision as number;
+  }
+  getCommitmentEdit(value: unknown): CommitmentEditDraft {
+    let id;
+    try {
+      id = parseCommitmentEditId(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    return transaction(this.requireOpen()[0], () => this.commitmentEditDraft(id));
+  }
+  editCommitment(value: unknown): CommitmentCreated {
+    let input;
+    try {
+      input = parseEditCommitment(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    const [demo] = this.requireOpen();
+    const payload = JSON.stringify(input);
+    return transaction(demo, () => {
+      const prior = demo
+        .prepare('SELECT payload, commitment_id FROM commitment_edits WHERE request_id = ?')
+        .get(input.requestId);
+      if (prior) {
+        if (prior['payload'] !== payload || prior['commitment_id'] !== input.commitmentId)
+          throw new StorageFailure('invalid-request');
+        return this.commitmentEditDraft(input.commitmentId);
+      }
+      const current = this.commitmentEditDraft(input.commitmentId);
+      if (current.token !== input.expectedToken) throw new StorageFailure('conflict');
+      let snapshot;
+      try {
+        snapshot = planCommitmentEdit(current.snapshot, this.readCategories(), input);
+      } catch {
+        throw new StorageFailure('invalid-request');
+      }
+      // Cadastros F10b anteriores à migração ainda não têm recibo separado.
+      const original = current.snapshot.facts.commitments!.find(
+        (item) => item.id === input.commitmentId,
+      )!;
+      if (
+        !demo
+          .prepare('SELECT request_id FROM commitment_requests WHERE commitment_id = ?')
+          .get(original.id)
+      ) {
+        const creation = parseCreateCommitment({
+          requestId: original.origin.externalId,
+          accountId: original.accountId,
+          dueOn: original.dueOn,
+          amountMinor: original.amount!.minorUnits,
+          name: original.name,
+          destination: original.destination ?? null,
+          categoryId: original.categoryId ?? null,
+        });
+        demo
+          .prepare('INSERT INTO commitment_requests VALUES (?, ?, ?)')
+          .run(creation.requestId, original.id, JSON.stringify(creation));
+      }
+      validateSnapshot(snapshot);
+      if (
+        Number(
+          demo
+            .prepare('UPDATE demo_state SET payload = ? WHERE singleton = 1')
+            .run(JSON.stringify(snapshot)).changes,
+        ) !== 1
+      )
+        throw new StorageFailure('corrupt');
+      const revision = this.commitmentRevision(input.commitmentId) + 1;
+      if (!Number.isSafeInteger(revision)) throw new StorageFailure('corrupt');
+      demo
+        .prepare('INSERT INTO commitment_edits VALUES (?, ?, ?, ?)')
+        .run(input.requestId, input.commitmentId, payload, revision);
+      return { commitmentId: input.commitmentId, snapshot };
     });
   }
 
@@ -259,7 +377,7 @@ export class DemoStore {
 
   info(): StorageInfo {
     this.requireOpen();
-    return { environment: 'demo', schemaVersion: 6 };
+    return { environment: 'demo', schemaVersion: 7 };
   }
 
   private requireOpen(): [DatabaseSync, DatabaseSync] {
@@ -312,6 +430,8 @@ export class DemoStore {
       this.writeMerchants(initialMerchants(fresh));
       demo.exec('DELETE FROM expense_requests');
       demo.exec('DELETE FROM expense_edits');
+      demo.exec('DELETE FROM commitment_requests');
+      demo.exec('DELETE FROM commitment_edits');
       demo.exec('DELETE FROM expense_trash');
       demo.exec('DELETE FROM expense_lifecycle_requests');
     });

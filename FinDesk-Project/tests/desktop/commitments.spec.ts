@@ -303,6 +303,157 @@ test('F10b: cadastro avulso dentro/fora da consulta preserva saldo e permite ver
   }
 });
 
+test('F10c: edita avulso, cancela, preserva campos em falha e consulta externa sem alterar caixa', async () => {
+  test.setTimeout(120_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const initial = await launch(profile);
+    app = initial.app;
+    const page = initial.page,
+      parent = page.locator('fd-commitment-page'),
+      info = parent.locator('fd-commitment-detail');
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await parent.locator('[data-calendar-date="2026-10-15"]').click();
+    await expect(info.getByRole('button', { name: 'Editar compromisso', exact: true })).toHaveCount(
+      0,
+    );
+    await parent.getByRole('button', { name: 'Adicionar compromisso', exact: true }).click();
+    const form = parent.locator('fd-commitment-form');
+    await form.locator('[name="name"]').fill('Consulta editável');
+    await form.locator('[name="amount"]').fill('150,00');
+    await form.locator('[name="dueOn"]').fill('2026-10-22');
+    await form.locator('[name="destination"]').fill('Destino inicial');
+    await form.locator('[name="category"]').selectOption('casa');
+    await form.getByRole('button', { name: 'Salvar compromisso' }).click();
+    await expect(info).toContainText('Consulta editável');
+    const before = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    await info.getByRole('button', { name: 'Editar compromisso', exact: true }).click();
+    await expect(form.locator('h2')).toHaveText('Editar compromisso');
+    await expect(form.locator('[name="name"]')).toBeFocused();
+    await expect(form.locator('[name="amount"]')).toHaveValue('150,00');
+    await expect(form.locator('[name="category"]')).toHaveValue('casa');
+    expect(await form.locator('[name="account"] option').allTextContents()).not.toContainEqual(
+      expect.stringContaining('USD'),
+    );
+    await form.locator('[name="amount"]').fill('999,00');
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0);
+    await expect(
+      info.getByRole('button', { name: 'Editar compromisso', exact: true }),
+    ).toBeFocused();
+    await expect(info.locator('.commitment-value')).toHaveText('R$ 150,00');
+    await info.getByRole('button', { name: 'Editar compromisso', exact: true }).click();
+    await form.locator('[name="amount"]').fill('180,00');
+    await form.locator('[name="dueOn"]').fill('2026-10-23');
+    await form.locator('[name="destination"]').fill('Destino corrigido');
+    const db = new DatabaseSync(join(profile, 'storage', 'demo.sqlite'));
+    try {
+      db.exec(
+        "CREATE TRIGGER fail_commitment_ui BEFORE UPDATE ON demo_state BEGIN SELECT RAISE(ABORT,'falha simulada'); END",
+      );
+      await form.getByRole('button', { name: 'Salvar compromisso' }).click();
+      await expect(form.getByRole('alert')).toBeVisible();
+      await expect(form.locator('[name="amount"]')).toHaveValue('180,00');
+      db.exec('DROP TRIGGER fail_commitment_ui');
+    } finally {
+      db.close();
+    }
+    const panel = parent.locator('[data-card-id="commitment-agenda"]');
+    await panel.screenshot({ path: 'test-results/f10c-edit-wide.png' });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 950));
+    await expect
+      .poll(() =>
+        form.evaluate((element) => {
+          const form = element.getBoundingClientRect(),
+            card = element.closest('.card-shell')!.getBoundingClientRect();
+          return form.bottom <= card.bottom + 1 && form.right <= card.right + 1;
+        }),
+      )
+      .toBe(true);
+    await panel.screenshot({ path: 'test-results/f10c-edit-narrow.png' });
+    await form.getByRole('button', { name: 'Salvar compromisso' }).click();
+    await expect(info.locator('.commitment-value')).toHaveText('R$ 180,00');
+    await expect(info).toContainText('Destino corrigido');
+    await expect(parent.locator('[data-calendar-date="2026-10-23"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await info.getByRole('button', { name: 'Editar compromisso', exact: true }).click();
+    const concurrent = await page.evaluate(async () => {
+      const snapshot = await window.finDesk!.storage.getDemo();
+      if (!snapshot.ok) throw new Error(snapshot.error.message);
+      const item = snapshot.value.facts.commitments!.find(
+        (row) => row.name === 'Consulta editável',
+      )!;
+      const draft = await window.finDesk!.storage.getCommitmentEdit(item.id);
+      if (!draft.ok) throw new Error(draft.error.message);
+      return window.finDesk!.storage.editCommitment({
+        requestId: crypto.randomUUID(),
+        commitmentId: item.id,
+        expectedToken: draft.value.token,
+        accountId: item.accountId,
+        name: item.name,
+        dueOn: item.dueOn,
+        amountMinor: 18100,
+        destination: item.destination ?? null,
+        categoryId: item.categoryId ?? null,
+      });
+    });
+    expect(concurrent.ok).toBe(true);
+    await form.locator('[name="amount"]').fill('185,00');
+    await form.getByRole('button', { name: 'Salvar compromisso' }).click();
+    await expect(form.getByRole('alert')).toContainText('mudou desde');
+    await expect(form.locator('[name="amount"]')).toHaveValue('185,00');
+    await form.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await info.getByRole('button', { name: 'Editar compromisso', exact: true }).click();
+    await expect(form.locator('[name="amount"]')).toHaveValue('181,00');
+    await form.locator('[name="amount"]').fill('180,00');
+    await form.locator('[name="dueOn"]').fill('2026-12-04');
+    await form.locator('[name="category"]').selectOption('');
+    await form.getByRole('button', { name: 'Salvar compromisso' }).click();
+    await expect(parent.locator('.save-notice')).toContainText('fora da consulta atual');
+    await parent.getByRole('button', { name: 'Ver compromisso', exact: true }).click();
+    await expect(parent.locator('.calendar-navigation h3')).toHaveText('dezembro de 2026');
+    await expect(info).toContainText('Sem categoria');
+    await info.getByRole('button', { name: 'Editar compromisso', exact: true }).click();
+    await form.locator('[name="name"]').fill('Descartar correção');
+    await form.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(info).toContainText('Consulta editável');
+    await parent.getByRole('button', { name: 'Voltar ao período', exact: true }).click();
+    await expect(parent.locator('.calendar-navigation h3')).toHaveText('outubro de 2026');
+    const after = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(after.ok && before.ok).toBe(true);
+    if (before.ok && after.ok) {
+      expect(after.value.facts.movements).toEqual(before.value.facts.movements);
+      expect(after.value.facts.commitments?.length).toBe(before.value.facts.commitments?.length);
+      const original = before.value.facts.commitments!.find(
+        (item) => item.name === 'Consulta editável',
+      )!;
+      const edited = after.value.facts.commitments!.find((item) => item.id === original.id)!;
+      expect(edited.origin).toEqual(original.origin);
+      expect(edited.amount?.minorUnits).toBe(18000);
+      expect(edited.dueOn).toBe('2026-12-04');
+    }
+    expect(errors).toEqual([]);
+    await app.close();
+    app = undefined;
+    const reopened = await launch(profile);
+    app = reopened.app;
+    const stored = await reopened.page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(
+      stored.ok &&
+        stored.value.facts.commitments?.some(
+          (item) => item.name === 'Consulta editável' && item.dueOn === '2026-12-04',
+        ),
+    ).toBe(true);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
 test('D183: um compromisso por vez, setas/teclado, reorganização, persistência e erro recuperável', async () => {
   test.setTimeout(120_000);
   const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));

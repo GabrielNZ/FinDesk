@@ -1,6 +1,11 @@
 import type { CivilDate } from '../domain/civil-date';
 import type { CommitmentPreferences } from './commitments';
-import type { CreateCommitment, CommitmentCreated } from './commitments';
+import type {
+  CreateCommitment,
+  CommitmentCreated,
+  CommitmentEditDraft,
+  EditCommitment,
+} from './commitments';
 import type { FinanceFacts } from '../domain/finance-facts';
 import type { CardLayout } from './card-layout';
 import type { StatementLayout } from './statement-layout';
@@ -44,7 +49,7 @@ export interface FinancePreferences {
 }
 
 export type StorageErrorCode =
-  'unavailable' | 'incompatible' | 'corrupt' | 'invalid-request' | 'closed';
+  'unavailable' | 'incompatible' | 'corrupt' | 'invalid-request' | 'closed' | 'conflict';
 export type StorageResult<T> =
   | { readonly ok: true; readonly value: T }
   | {
@@ -54,11 +59,13 @@ export type StorageResult<T> =
 
 export interface StorageInfo {
   readonly environment: 'demo';
-  readonly schemaVersion: 6;
+  readonly schemaVersion: 7;
 }
 
 export interface StorageApi {
   createCommitment(value: CreateCommitment): Promise<StorageResult<CommitmentCreated>>;
+  getCommitmentEdit(id: string): Promise<StorageResult<CommitmentEditDraft>>;
+  editCommitment(value: EditCommitment): Promise<StorageResult<CommitmentCreated>>;
   getCommitmentCardsLayout(): Promise<StorageResult<CardLayout | null>>;
   saveCommitmentCardsLayout(value: CardLayout): Promise<StorageResult<CardLayout>>;
   getCommitmentPreferences(): Promise<StorageResult<CommitmentPreferences>>;
@@ -98,6 +105,8 @@ export interface StorageApi {
 
 export const STORAGE_CHANNELS = {
   createCommitment: 'findesk:commitment-create',
+  getCommitmentEdit: 'findesk:commitment-edit-read',
+  editCommitment: 'findesk:commitment-edit',
   readCommitmentCardsLayout: 'findesk:commitment-cards-layout-read',
   saveCommitmentCardsLayout: 'findesk:commitment-cards-layout-save',
   readCommitmentPreferences: 'findesk:commitment-preferences-read',

@@ -1,72 +1,80 @@
 <form class="commitment-form" (ngSubmit)="save()">
-  <h2>Adicionar compromisso</h2>
-  <p>O cadastro não altera o saldo. Pagamentos são registrados separadamente.</p>
-  <label
-    >Nome<input
-      name="name"
-      required
-      maxlength="120"
-      [ngModel]="name()"
-      (ngModelChange)="name.set($event)"
-      autocomplete="off"
-  /></label>
-  <div class="form-pair">
+  <h2>{{ draft() ? 'Editar compromisso' : 'Adicionar compromisso' }}</h2>
+  <p>
+    {{
+      draft()
+        ? 'A edição não altera o saldo.'
+        : 'O cadastro não altera o saldo. Pagamentos são registrados separadamente.'
+    }}
+  </p>
+  <fieldset [disabled]="busy()">
     <label
-      >Valor<input
-        name="amount"
+      >Nome<input
+        name="name"
         required
-        inputmode="decimal"
-        placeholder="0,00"
-        [ngModel]="amount()"
-        (ngModelChange)="amount.set($event)"
+        maxlength="120"
+        [ngModel]="name()"
+        (ngModelChange)="name.set($event)"
+        autocomplete="off"
     /></label>
+    <div class="form-pair">
+      <label
+        >Valor<input
+          name="amount"
+          required
+          inputmode="decimal"
+          placeholder="0,00"
+          [ngModel]="amount()"
+          (ngModelChange)="amount.set($event)"
+      /></label>
+      <label
+        >Vencimento<input
+          name="dueOn"
+          type="date"
+          required
+          [ngModel]="dueOn()"
+          (ngModelChange)="dueOn.set($event)"
+      /></label>
+    </div>
     <label
-      >Vencimento<input
-        name="dueOn"
-        type="date"
-        required
-        [ngModel]="dueOn()"
-        (ngModelChange)="dueOn.set($event)"
-    /></label>
-  </div>
-  <label
-    >Conta<select name="account" [ngModel]="accountId()" (ngModelChange)="accountId.set($event)">
-      @for (account of context.snapshot()!.facts.accounts; track account.id) {
-        <option [value]="account.id">
-          {{ account.name }} · {{ account.openingBalance.currency }}
-        </option>
-      }
-    </select></label
-  >
-  <label
-    >Destino <span>opcional</span
-    ><input
-      name="destination"
-      maxlength="160"
-      [ngModel]="destination()"
-      (ngModelChange)="destination.set($event)"
-      autocomplete="off"
-  /></label>
-  <label
-    >Categoria <span>opcional</span
-    ><select
-      name="category"
-      [ngModel]="categoryId() ?? ''"
-      (ngModelChange)="categoryId.set($event || null)"
+      >Conta<select name="account" [ngModel]="accountId()" (ngModelChange)="accountId.set($event)">
+        @for (account of accounts(); track account.id) {
+          <option [value]="account.id">
+            {{ account.name }} · {{ account.openingBalance.currency }}
+          </option>
+        }
+      </select></label
     >
-      <option value="">Sem categoria</option>
-      @for (category of catalogue.categories(); track category.id) {
-        <option [value]="category.id">{{ category.name }}</option>
-      }
-    </select></label
-  >
-  @if (error()) {
-    <p role="alert">{{ error() }}</p>
-  }
-  <div class="form-actions">
-    <button type="button" (click)="cancel()" [disabled]="busy()">Cancelar</button>
-    <button type="submit" [disabled]="busy()">
-      {{ busy() ? 'Salvando…' : 'Salvar compromisso' }}
-    </button>
-  </div>
+    <label
+      >Destino <span>opcional</span
+      ><input
+        name="destination"
+        maxlength="160"
+        [ngModel]="destination()"
+        (ngModelChange)="destination.set($event)"
+        autocomplete="off"
+    /></label>
+    <label
+      >Categoria <span>opcional</span
+      ><select
+        name="category"
+        [ngModel]="categoryId() ?? ''"
+        (ngModelChange)="categoryId.set($event || null)"
+      >
+        <option value="">Sem categoria</option>
+        @for (category of catalogue.categories(); track category.id) {
+          <option [value]="category.id">{{ category.name }}</option>
+        }
+      </select></label
+    >
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+    <div class="form-actions">
+      <button type="button" (click)="cancel()" [disabled]="busy()">Cancelar</button>
+      <button type="submit" [disabled]="busy()">
+        {{ busy() ? 'Salvando…' : 'Salvar compromisso' }}
+      </button>
+    </div>
+  </fieldset>
 </form>

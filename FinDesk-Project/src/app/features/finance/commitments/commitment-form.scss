@@ -2,6 +2,14 @@
   display: block;
   min-width: 0;
 }
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
 .commitment-form {
   display: grid;
   gap: 15px;

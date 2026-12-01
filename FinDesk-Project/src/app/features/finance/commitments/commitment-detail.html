@@ -1,6 +1,17 @@
 <section class="commitment-information" aria-label="Informações do compromisso">
   @if (row(); as value) {
     <header>
+      @if (editable(); as id) {
+        <button
+          type="button"
+          class="edit-commitment"
+          aria-label="Editar compromisso"
+          title="Editar compromisso"
+          (click)="editRequested.emit(id)"
+        >
+          <i class="pi pi-pencil" aria-hidden="true"></i>
+        </button>
+      }
       <span
         class="status"
         [class.overdue]="value.status === 'overdue'"

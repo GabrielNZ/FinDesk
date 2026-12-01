@@ -8,6 +8,7 @@ import { formatMoney, formatCivilDate } from '../../../../../application/finance
 import { categorizedMovements } from '../../../../../application/categories';
 import { cardInvoices, presentCardMoney } from '../../../../../application/card-invoices';
 import { commitmentInsight } from '../../../../../application/commitment-insight';
+import { editableCommitment } from '../../../../../application/commitment-editing';
 import { invoiceVariation } from '../../../../../application/invoice-variation';
 import { DEMO_EXCHANGE_RATE } from '../../../../../fixtures/financas/demo';
 import type { Money } from '../../../../../domain/money';
@@ -26,6 +27,11 @@ export class CommitmentDetail {
   readonly row = input<CommitmentRow | null>(null);
   readonly historicalSeries = input<CommitmentSeries | null>(null);
   readonly historyRequested = output<CivilDate>();
+  readonly editRequested = output<string>();
+  readonly editable = computed(() => {
+    const occurrence = this.row()?.occurrence;
+    return occurrence && editableCommitment(occurrence) ? occurrence.id : null;
+  });
   readonly emptyMessage = input('Selecione um dia ou uma pendência para consultar o compromisso.');
   readonly snapshot = input.required<DemoSnapshot>();
   readonly currency = input.required<FinancePreferences['currencyMode']>();

@@ -3,6 +3,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   inject,
+  input,
+  effect,
+  computed,
   output,
   signal,
 } from '@angular/core';
@@ -10,9 +13,14 @@ import { FormsModule } from '@angular/forms';
 import { civilDate } from '../../../../../domain/civil-date';
 import { parseExpenseAmount } from '../../../../../application/expenses';
 import { parseCreateCommitment } from '../../../../../application/commitment-creation';
+import { parseEditCommitment } from '../../../../../application/commitment-editing';
 import { FinanceContext } from '../finance-context.service';
 import { CategoryStore } from '../statement/category-store.service';
-import type { CreateCommitment } from '../../../../../shared/commitments';
+import type {
+  CreateCommitment,
+  EditCommitment,
+  CommitmentEditDraft,
+} from '../../../../../shared/commitments';
 
 @Component({
   selector: 'fd-commitment-form',
@@ -23,6 +31,7 @@ import type { CreateCommitment } from '../../../../../shared/commitments';
   host: { '(keydown.escape)': 'cancel($event)' },
 })
 export class CommitmentForm {
+  readonly draft = input<CommitmentEditDraft | null>(null);
   readonly context = inject(FinanceContext);
   readonly catalogue = inject(CategoryStore);
   readonly closed = output<void>();
@@ -38,8 +47,31 @@ export class CommitmentForm {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   private attempt: { input: string; requestId: string } | null = null;
+  readonly accounts = computed(() => {
+    const draft = this.draft();
+    const currency = draft?.snapshot.facts.commitments?.find(
+      (item) => item.id === draft.commitmentId,
+    )?.amount?.currency;
+    return this.context
+      .snapshot()!
+      .facts.accounts.filter(
+        (account) => !currency || account.openingBalance.currency === currency,
+      );
+  });
 
   constructor() {
+    effect(() => {
+      const draft = this.draft();
+      const item = draft?.snapshot.facts.commitments?.find((row) => row.id === draft.commitmentId);
+      if (!item) return;
+      this.name.set(item.name);
+      const minor = item.amount!.minorUnits;
+      this.amount.set(`${Math.floor(minor / 100)},${String(minor % 100).padStart(2, '0')}`);
+      this.dueOn.set(item.dueOn);
+      this.accountId.set(item.accountId);
+      this.destination.set(item.destination ?? '');
+      this.categoryId.set(item.categoryId ?? null);
+    });
     if (!this.catalogue.value()) void this.catalogue.load();
     afterNextRender(() =>
       document
@@ -56,7 +88,7 @@ export class CommitmentForm {
   async save() {
     if (this.busy()) return;
     this.error.set(null);
-    let input: CreateCommitment;
+    let input: CreateCommitment | EditCommitment;
     try {
       const base = {
         accountId: this.accountId(),
@@ -69,14 +101,25 @@ export class CommitmentForm {
       const serialized = JSON.stringify(base);
       if (this.attempt?.input !== serialized)
         this.attempt = { input: serialized, requestId: crypto.randomUUID() };
-      input = parseCreateCommitment({ ...base, requestId: this.attempt.requestId });
+      const draft = this.draft();
+      input = draft
+        ? parseEditCommitment({
+            ...base,
+            requestId: this.attempt.requestId,
+            commitmentId: draft.commitmentId,
+            expectedToken: draft.token,
+          })
+        : parseCreateCommitment({ ...base, requestId: this.attempt.requestId });
     } catch (cause) {
       this.error.set(cause instanceof Error ? cause.message : 'Revise os campos.');
       return;
     }
     this.busy.set(true);
     try {
-      const result = await window.finDesk!.storage.createCommitment(input);
+      const result =
+        'commitmentId' in input
+          ? await window.finDesk!.storage.editCommitment(parseEditCommitment(input))
+          : await window.finDesk!.storage.createCommitment(input);
       if (!result.ok) throw new Error(result.error.message);
       this.context.snapshot.set(result.value.snapshot);
       this.created.emit(result.value.commitmentId);

@@ -21,3 +21,12 @@ export interface CommitmentCreated {
   readonly commitmentId: string;
   readonly snapshot: DemoSnapshot;
 }
+
+export interface CommitmentEditDraft extends CommitmentCreated {
+  readonly token: string;
+}
+
+export interface EditCommitment extends CreateCommitment {
+  readonly commitmentId: string;
+  readonly expectedToken: string;
+}

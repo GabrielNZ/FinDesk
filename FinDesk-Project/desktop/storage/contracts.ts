@@ -3,6 +3,7 @@ import { validateFacts } from '../../domain/finance';
 import { snapshotShape } from './snapshot-shape';
 import { parseCommitmentPreferences } from '../../application/commitment-preferences';
 import { parseCreateCommitment } from '../../application/commitment-creation';
+import { parseEditCommitment, parseCommitmentEditId } from '../../application/commitment-editing';
 import { parseCardLayout } from '../../application/card-layout';
 import type { CardLayout } from '../../shared/card-layout';
 import { parseStatementLayout } from '../../application/statement-layout';
@@ -22,6 +23,8 @@ import type {
 } from '../../shared/storage-api';
 
 const messages: Record<StorageErrorCode, string> = {
+  conflict:
+    'O compromisso mudou desde a abertura da edição. Cancele e abra a edição novamente para revisar os dados atuais.',
   unavailable:
     'Não foi possível acessar o armazenamento local. Os arquivos existentes foram preservados.',
   incompatible: 'O armazenamento usa uma versão ou formato incompatível. Nenhum dado foi recriado.',
@@ -208,6 +211,8 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
 
 export type StorageOperation =
   | 'create-commitment'
+  | 'read-commitment-edit'
+  | 'edit-commitment'
   | 'read-commitment-cards-layout'
   | 'save-commitment-cards-layout'
   | 'read-commitment-preferences'
@@ -326,6 +331,20 @@ export function parseCommitmentRequest(value: unknown) {
     throw new StorageFailure('invalid-request');
   }
 }
+export function parseCommitmentEditRead(value: unknown) {
+  try {
+    return parseCommitmentEditId(value);
+  } catch {
+    throw new StorageFailure('invalid-request');
+  }
+}
+export function parseCommitmentEditRequest(value: unknown) {
+  try {
+    return parseEditCommitment(value);
+  } catch {
+    throw new StorageFailure('invalid-request');
+  }
+}
 export function parseExpenseEditRead(value: unknown) {
   try {
     return parseExpenseEditId(value);
@@ -371,6 +390,8 @@ export function validateRequest(value: unknown): WorkerRequest {
     (data['id'] as number) < 1 ||
     ![
       'create-commitment',
+      'read-commitment-edit',
+      'edit-commitment',
       'read-invoice-cards-layout',
       'read-commitment-cards-layout',
       'save-commitment-cards-layout',
@@ -409,6 +430,8 @@ export function validateRequest(value: unknown): WorkerRequest {
   )
     throw new StorageFailure('invalid-request');
   if (data['operation'] === 'create-commitment') parseCommitmentRequest(data['payload']);
+  else if (data['operation'] === 'read-commitment-edit') parseCommitmentEditRead(data['payload']);
+  else if (data['operation'] === 'edit-commitment') parseCommitmentEditRequest(data['payload']);
   else if (data['operation'] === 'delete-expense' || data['operation'] === 'recover-expense')
     parseExpenseLifecycleRequest(data['payload']);
   else if (data['operation'] === 'read-expense-edit') parseExpenseEditRead(data['payload']);

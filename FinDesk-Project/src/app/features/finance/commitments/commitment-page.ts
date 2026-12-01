@@ -42,7 +42,7 @@ import {
   containsDate,
   type CivilDate,
 } from '../../../../../domain/civil-date';
-import type { CommitmentPreferences } from '../../../../../shared/commitments';
+import type { CommitmentPreferences, CommitmentEditDraft } from '../../../../../shared/commitments';
 @Component({
   selector: 'fd-commitment-page',
   imports: [CardBoard, CardLayoutAction, CommitmentDetail, CommitmentForm],
@@ -77,6 +77,17 @@ export class CommitmentPage {
     returnMonth: CivilDate;
   } | null>(null);
   readonly showForm = signal(false);
+  readonly editDraft = signal<CommitmentEditDraft | null>(null);
+  readonly editLoading = signal(false);
+  readonly editError = signal<string | null>(null);
+  private editReturn: {
+    key: string;
+    day: CivilDate | null;
+    pendingId: string | null;
+    itemIndex: number;
+    month: CivilDate | null;
+    reveal: { id: string; dueOn: CivilDate; returnMonth: CivilDate } | null;
+  } | null = null;
   readonly saveNotice = signal<{ id: string; outside: boolean } | null>(null);
   readonly revealTarget = signal<{ id: string; dueOn: CivilDate; returnMonth: CivilDate } | null>(
     null,
@@ -466,11 +477,59 @@ export class CommitmentPage {
       { injector: this.injector },
     );
   }
+  add() {
+    this.editDraft.set(null);
+    this.editError.set(null);
+    this.editReturn = null;
+    this.showForm.set(true);
+    this.saveNotice.set(null);
+  }
+  async edit(id: string) {
+    if (this.editLoading() || this.showForm()) return;
+    this.editLoading.set(true);
+    this.editError.set(null);
+    const key = this.lastContextKey;
+    try {
+      const result = await window.finDesk!.storage.getCommitmentEdit(id);
+      if (!result.ok) throw new Error(result.error.message);
+      if (key !== this.lastContextKey || this.selected()?.occurrence?.id !== id) return;
+      this.editReturn = {
+        key,
+        day: this.day(),
+        pendingId: this.pendingId(),
+        itemIndex: this.itemIndex(),
+        month: this.month(),
+        reveal: this.revealTarget(),
+      };
+      this.context.snapshot.set(result.value.snapshot);
+      this.editDraft.set(result.value);
+      this.showForm.set(true);
+      this.saveNotice.set(null);
+    } catch (cause) {
+      this.editError.set(
+        cause instanceof Error ? cause.message : 'Não foi possível abrir a edição.',
+      );
+    } finally {
+      this.editLoading.set(false);
+    }
+  }
   created(id: string) {
     this.showForm.set(false);
+    const editing = this.editDraft() !== null;
+    this.editDraft.set(null);
+    this.editReturn = null;
+    if (editing && this.revealTarget()) this.returnPeriod();
     const row = this.context.snapshot()!.facts.commitments!.find((item) => item.id === id);
     if (!row) return;
     const matching = this.query()?.periodRows.find((item) => item.id === `bill:${id}`);
+    afterNextRender(
+      () => {
+        this.element.nativeElement
+          .querySelector<HTMLElement>(matching ? '.detail-panel' : '.save-notice button')
+          ?.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
     if (!matching) {
       this.saveNotice.set({ id, outside: true });
       return;
@@ -483,12 +542,26 @@ export class CommitmentPage {
     if (this.preferences().view === 'calendar') this.save({ view: 'split' });
   }
   closeForm() {
+    const editing = this.editDraft() !== null;
     this.showForm.set(false);
+    this.editDraft.set(null);
+    const previous = this.editReturn;
+    this.editReturn = null;
+    if (previous?.key === this.lastContextKey) {
+      this.day.set(previous.day);
+      this.pendingId.set(previous.pendingId);
+      this.itemIndex.set(previous.itemIndex);
+      this.month.set(previous.month);
+      this.revealTarget.set(previous.reveal);
+    }
     afterNextRender(
-      () =>
-        this.element.nativeElement
-          .querySelector<HTMLButtonElement>('.add-commitment')
-          ?.focus({ preventScroll: true }),
+      () => {
+        const target =
+          this.element.nativeElement.querySelector<HTMLElement>(
+            editing ? '.edit-commitment' : '.add-commitment',
+          ) ?? this.element.nativeElement.querySelector<HTMLElement>('.detail-panel');
+        target?.focus({ preventScroll: true });
+      },
       { injector: this.injector },
     );
   }

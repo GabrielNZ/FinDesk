@@ -11,7 +11,8 @@
       <button
         type="button"
         class="add-commitment"
-        (click)="showForm.set(true); saveNotice.set(null)"
+        (click)="add()"
+        [disabled]="showForm() || editLoading()"
       >
         <i class="pi pi-plus" aria-hidden="true"></i> Adicionar compromisso
       </button>
@@ -82,12 +83,22 @@
         </button>
       </div>
     }
+    @if (editLoading()) {
+      <p role="status">Abrindo edição…</p>
+    }
+    @if (editError()) {
+      <p role="alert">{{ editError() }}</p>
+    }
     @if (query(); as value) {
       <fd-card-board [content]="content" [displayOnly]="only()" />
       <ng-template #content let-id>
         @if (id === 'commitment-agenda') {
           @if (showForm()) {
-            <fd-commitment-form (closed)="closeForm()" (created)="created($event)" />
+            <fd-commitment-form
+              [draft]="editDraft()"
+              (closed)="closeForm()"
+              (created)="created($event)"
+            />
           } @else {
             <div class="detail-panel" tabindex="-1" (keydown.escape)="clearDetail($event)">
               @if (historyTarget() || revealTarget()) {
@@ -131,6 +142,7 @@
                 [row]="selected()"
                 [historicalSeries]="historyTarget() ? historySeries() : null"
                 (historyRequested)="openHistory($event)"
+                (editRequested)="edit($event)"
                 [snapshot]="context.snapshot()!"
                 [currency]="context.currencyMode()"
                 [emptyMessage]="

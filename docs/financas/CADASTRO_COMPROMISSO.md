@@ -1,5 +1,7 @@
 # F10b — Cadastro de compromisso avulso
 
+Aprovada por Gabriel em 30/11/2026. Código no commit `c29e658`, aprovação registrada e enviada no `93b59c5`; os resultados abaixo descrevem a revisão anterior à aprovação. Continuidade de edição em [EDICAO_COMPROMISSO.md](EDICAO_COMPROMISSO.md). Estado vigente em PROJECT_STATUS.
+
 ## Decisões confirmadas em 29/11/2026
 
 Gabriel escolheu o botão “+ Adicionar compromisso” na barra de Compromissos e formulário completo no painel direito, substituindo temporariamente o detalhe e devolvendo a seleção ao fechar. Campos: nome, valor positivo obrigatório, vencimento, conta, destino e categoria opcional. A moeda é a da conta. Aceitar datas passadas e futuras segundo a referência fictícia fixa de 29/10/2026. Criar obrigação sem pagamento identificado e sem movimento de caixa; saldo não muda. Recorrência, marcar pago e reconciliação ficam fora desta entrega.

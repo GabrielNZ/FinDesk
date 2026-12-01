@@ -3,6 +3,8 @@ import type {
   CommitmentPreferences,
   CreateCommitment,
   CommitmentCreated,
+  CommitmentEditDraft,
+  EditCommitment,
 } from '../../shared/commitments';
 import type {
   ExpenseLifecycleRequest,
@@ -36,6 +38,12 @@ import type {
 
 /** Canal interno para um único worker; sem SQL, eval ou caminho em mensagens. */
 export class StorageClient {
+  getCommitmentEdit(id: string): Promise<StorageResult<CommitmentEditDraft>> {
+    return this.request('read-commitment-edit', id);
+  }
+  editCommitment(value: EditCommitment): Promise<StorageResult<CommitmentCreated>> {
+    return this.request('edit-commitment', value);
+  }
   createCommitment(value: CreateCommitment): Promise<StorageResult<CommitmentCreated>> {
     return this.request('create-commitment', value);
   }

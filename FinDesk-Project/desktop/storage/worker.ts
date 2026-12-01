@@ -17,6 +17,12 @@ try {
       id = request.id;
       let value: unknown;
       switch (request.operation) {
+        case 'read-commitment-edit':
+          value = store.getCommitmentEdit(request.payload);
+          break;
+        case 'edit-commitment':
+          value = store.editCommitment(request.payload);
+          break;
         case 'create-commitment':
           value = store.createCommitment(request.payload);
           break;
