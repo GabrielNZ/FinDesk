@@ -22,6 +22,8 @@ export function parseExpenseLifecycle(value: unknown): ExpenseLifecycleRequest {
   };
 }
 export function planExpenseDeletion(snapshot: DemoSnapshot, id: string): DemoSnapshot {
+  if (snapshot.facts.commitments?.some((item) => item.paymentMovementId === id))
+    throw new Error('Esta despesa é um pagamento vinculado a compromisso.');
   const movement = snapshot.facts.movements.find((m) => m.id === id);
   if (!movement || !editableExpense(movement))
     throw new Error('Despesa indisponível para exclusão.');

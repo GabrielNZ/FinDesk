@@ -94,6 +94,12 @@ export class ExpenseTrashPanel {
       if (this.destroyRef.destroyed || generation !== this.generation) return;
       if (!result.ok) throw new Error();
       this.apply(result.value);
+      if (result.value.snapshot.facts.commitments?.some((item) => item.paymentMovementId === id)) {
+        this.error.set(
+          'Esta despesa é um pagamento vinculado a compromisso. A exclusão está indisponível.',
+        );
+        return;
+      }
       this.draft.set(result.value);
       this.focus('expense-trash-title');
     } catch {

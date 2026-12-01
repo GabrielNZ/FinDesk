@@ -41,6 +41,12 @@ export class ExpensePanel {
   readonly outside = input(false);
   readonly editingId = input<string | null>(null);
   readonly editing = signal<ExpenseEditDraft | null>(null);
+  readonly linked = computed(
+    () =>
+      this.editing()?.snapshot.facts.commitments?.some(
+        (item) => item.paymentMovementId === this.editingId(),
+      ) ?? false,
+  );
   readonly loading = signal(false);
   readonly conflict = signal(false);
   private readonly destroyRef = inject(DestroyRef);

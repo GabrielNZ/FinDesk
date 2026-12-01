@@ -5,6 +5,9 @@ import type {
   CommitmentCreated,
   CommitmentEditDraft,
   EditCommitment,
+  CommitmentPaymentDraft,
+  CommitmentPaid,
+  RegisterCommitmentPayment,
 } from './commitments';
 import type { FinanceFacts } from '../domain/finance-facts';
 import type { CardLayout } from './card-layout';
@@ -49,7 +52,13 @@ export interface FinancePreferences {
 }
 
 export type StorageErrorCode =
-  'unavailable' | 'incompatible' | 'corrupt' | 'invalid-request' | 'closed' | 'conflict';
+  | 'unavailable'
+  | 'incompatible'
+  | 'corrupt'
+  | 'invalid-request'
+  | 'closed'
+  | 'conflict'
+  | 'payment-conflict';
 export type StorageResult<T> =
   | { readonly ok: true; readonly value: T }
   | {
@@ -59,13 +68,17 @@ export type StorageResult<T> =
 
 export interface StorageInfo {
   readonly environment: 'demo';
-  readonly schemaVersion: 7;
+  readonly schemaVersion: 8;
 }
 
 export interface StorageApi {
   createCommitment(value: CreateCommitment): Promise<StorageResult<CommitmentCreated>>;
   getCommitmentEdit(id: string): Promise<StorageResult<CommitmentEditDraft>>;
   editCommitment(value: EditCommitment): Promise<StorageResult<CommitmentCreated>>;
+  getCommitmentPayment(id: string): Promise<StorageResult<CommitmentPaymentDraft>>;
+  registerCommitmentPayment(
+    value: RegisterCommitmentPayment,
+  ): Promise<StorageResult<CommitmentPaid>>;
   getCommitmentCardsLayout(): Promise<StorageResult<CardLayout | null>>;
   saveCommitmentCardsLayout(value: CardLayout): Promise<StorageResult<CardLayout>>;
   getCommitmentPreferences(): Promise<StorageResult<CommitmentPreferences>>;
@@ -107,6 +120,8 @@ export const STORAGE_CHANNELS = {
   createCommitment: 'findesk:commitment-create',
   getCommitmentEdit: 'findesk:commitment-edit-read',
   editCommitment: 'findesk:commitment-edit',
+  getCommitmentPayment: 'findesk:commitment-payment-read',
+  registerCommitmentPayment: 'findesk:commitment-payment-register',
   readCommitmentCardsLayout: 'findesk:commitment-cards-layout-read',
   saveCommitmentCardsLayout: 'findesk:commitment-cards-layout-save',
   readCommitmentPreferences: 'findesk:commitment-preferences-read',

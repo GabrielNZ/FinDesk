@@ -860,8 +860,12 @@
       type="button"
       class="merchant-action delete-expense"
       aria-label="Excluir despesa"
-      title="Excluir despesa"
-      [disabled]="catalogue.busy()"
+      [title]="
+        linkedPayment(row.movement.id)
+          ? 'Pagamento vinculado a compromisso; exclusão indisponível'
+          : 'Excluir despesa'
+      "
+      [disabled]="catalogue.busy() || linkedPayment(row.movement.id)"
       (click)="openTrash(row)"
     >
       <i class="pi pi-trash" aria-hidden="true"></i>

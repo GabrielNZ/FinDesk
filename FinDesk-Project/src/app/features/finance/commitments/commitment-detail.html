@@ -23,6 +23,14 @@
       <h3>{{ value.name }}</h3>
     }
     <strong class="commitment-value">{{ money(shown()) }}</strong>
+    @if (editable(); as id) {
+      <button type="button" class="register-payment" (click)="paymentRequested.emit(id)">
+        <i class="pi pi-check" aria-hidden="true"></i> Registrar pagamento
+      </button>
+    }
+    @if (value.occurrence?.origin?.sourceId === 'findesk-manual-commitment' && value.payment) {
+      <p class="value-note payment-date">Pago em {{ date(value.payment.on) }}</p>
+    }
     @if (historicalSeries()) {
       <p class="value-note">Registro histórico · {{ date(value.dueOn) }}</p>
     }

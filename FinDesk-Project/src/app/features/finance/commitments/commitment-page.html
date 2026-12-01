@@ -12,7 +12,7 @@
         type="button"
         class="add-commitment"
         (click)="add()"
-        [disabled]="showForm() || editLoading()"
+        [disabled]="showForm() || editLoading() || paymentDraft() !== null"
       >
         <i class="pi pi-plus" aria-hidden="true"></i> Adicionar compromisso
       </button>
@@ -74,7 +74,15 @@
     }
     @if (saveNotice(); as notice) {
       <div class="save-notice" role="status">
-        {{ notice.outside ? 'Compromisso salvo fora da consulta atual.' : 'Compromisso salvo.' }}
+        {{
+          notice.paid
+            ? notice.outside
+              ? 'Pagamento registrado. Compromisso fora da consulta atual.'
+              : 'Pagamento registrado.'
+            : notice.outside
+              ? 'Compromisso salvo fora da consulta atual.'
+              : 'Compromisso salvo.'
+        }}
         @if (notice.outside) {
           <button type="button" (click)="openSaved(notice.id)">Ver compromisso</button>
         }
@@ -84,7 +92,7 @@
       </div>
     }
     @if (editLoading()) {
-      <p role="status">Abrindo edição…</p>
+      <p role="status">{{ loadingLabel() }}</p>
     }
     @if (editError()) {
       <p role="alert">{{ editError() }}</p>
@@ -93,7 +101,13 @@
       <fd-card-board [content]="content" [displayOnly]="only()" />
       <ng-template #content let-id>
         @if (id === 'commitment-agenda') {
-          @if (showForm()) {
+          @if (paymentDraft(); as payment) {
+            <fd-commitment-payment-form
+              [draft]="payment"
+              (closed)="closeForm()"
+              (paid)="paid($event)"
+            />
+          } @else if (showForm()) {
             <fd-commitment-form
               [draft]="editDraft()"
               (closed)="closeForm()"
@@ -143,6 +157,7 @@
                 [historicalSeries]="historyTarget() ? historySeries() : null"
                 (historyRequested)="openHistory($event)"
                 (editRequested)="edit($event)"
+                (paymentRequested)="pay($event)"
                 [snapshot]="context.snapshot()!"
                 [currency]="context.currencyMode()"
                 [emptyMessage]="

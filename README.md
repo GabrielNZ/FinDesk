@@ -6,6 +6,8 @@ O aplicativo tem tema escuro, logo original e barra nativa do Windows. Finanças
 
 Compromissos apresenta calendário e card de detalhes, com cadastro avulso pelo botão Adicionar compromisso. O lápis permite editar os avulsos cadastrados no FinDesk que ainda não têm pagamento, preservando saldo, identidade e moeda. Critérios e limites em [Edição de compromisso avulso](docs/financas/EDICAO_COMPROMISSO.md); estado de aprovação em [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
+Registrar pagamento, no detalhe de um avulso manual do FinDesk, permite vincular uma despesa do extrato ou registrar uma saída integral. Vincular mantém o saldo; a nova saída é contabilizada uma vez. O calendário mantém o vencimento e o detalhe mostra a data efetiva. O fluxo registra dados locais da demonstração. Limites em [Pagamento de compromisso](docs/financas/PAGAMENTO_COMPROMISSO.md).
+
 ## Instalar e executar
 
 O código e as ferramentas da aplicação ficam em `FinDesk-Project/`. A documentação e o contexto permanecem fora dela:

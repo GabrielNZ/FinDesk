@@ -97,6 +97,10 @@ export const DEMO_MIGRATIONS: readonly Migration[] = [
     sql: `CREATE TABLE commitment_requests (request_id TEXT PRIMARY KEY, commitment_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;
       CREATE TABLE commitment_edits (request_id TEXT PRIMARY KEY, commitment_id TEXT NOT NULL, payload TEXT NOT NULL CHECK (json_valid(payload)), revision INTEGER NOT NULL CHECK (revision > 0), UNIQUE(commitment_id, revision)) STRICT;`,
   },
+  {
+    version: 8,
+    sql: `CREATE TABLE commitment_payments (request_id TEXT PRIMARY KEY, commitment_id TEXT NOT NULL UNIQUE, movement_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;`,
+  },
 ];
 export const PREFERENCE_MIGRATIONS: readonly Migration[] = [
   {

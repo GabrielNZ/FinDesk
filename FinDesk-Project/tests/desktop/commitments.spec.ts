@@ -9,6 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, basename } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { CivilDate } from '../../domain/civil-date';
 async function clean(profile: string) {
   if (
     dirname(resolve(profile)) !== resolve(tmpdir()) ||
@@ -448,6 +449,217 @@ test('F10c: edita avulso, cancela, preserva campos em falha e consulta externa s
           (item) => item.name === 'Consulta editável' && item.dueOn === '2026-12-04',
         ),
     ).toBe(true);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F10d: registra saída uma vez, conserva campos em falha, adapta card e revela pago fora do filtro', async () => {
+  test.setTimeout(120_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const initial = await launch(profile);
+    app = initial.app;
+    const page = initial.page,
+      parent = page.locator('fd-commitment-page'),
+      info = parent.locator('fd-commitment-detail');
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const made = await page.evaluate(async () => {
+      const result = await window.finDesk!.storage.createCommitment({
+        requestId: crypto.randomUUID(),
+        accountId: 'demo-a',
+        name: 'Consulta para pagamento',
+        amountMinor: 15000,
+        dueOn: '2026-10-20' as CivilDate,
+        categoryId: 'casa',
+        destination: 'Destino fictício',
+      });
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value;
+    });
+    await page.reload();
+    await expect(parent.getByRole('group', { name: 'Período de compromissos' })).toBeVisible();
+    await parent.getByRole('button', { name: 'Vencidos', exact: true }).click();
+    await parent.locator('[data-calendar-date="2026-10-20"]').click();
+    await info.getByRole('button', { name: 'Registrar pagamento', exact: true }).click();
+    const form = parent.locator('fd-commitment-payment-form');
+    await expect(form.getByRole('button', { name: 'Vincular despesa', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0);
+    await expect(
+      info.getByRole('button', { name: 'Registrar pagamento', exact: true }),
+    ).toBeFocused();
+    await info.getByRole('button', { name: 'Registrar pagamento', exact: true }).click();
+    await form.getByRole('button', { name: 'Registrar saída', exact: true }).click();
+    await expect(form.locator('.payment-summary strong')).toHaveText('R$ 150,00');
+    await form.locator('[name="paidOn"]').fill('2026-10-22');
+    await form.locator('[name="paymentCategory"]').selectOption('casa');
+    const db = new DatabaseSync(join(profile, 'storage', 'demo.sqlite'));
+    try {
+      db.exec(
+        "CREATE TRIGGER fail_payment_ui BEFORE INSERT ON commitment_payments BEGIN SELECT RAISE(ABORT,'falha simulada'); END",
+      );
+      await form
+        .getByRole('button', { name: 'Registrar saída e marcar pago', exact: true })
+        .click();
+      await expect(form.getByRole('alert')).toBeVisible();
+      await expect(form.locator('[name="paidOn"]')).toHaveValue('2026-10-22');
+      db.exec('DROP TRIGGER fail_payment_ui');
+    } finally {
+      db.close();
+    }
+    const panel = parent.locator('[data-card-id="commitment-agenda"]');
+    await panel.screenshot({ path: 'test-results/f10d-payment-wide.png' });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 950));
+    await expect
+      .poll(() =>
+        form.evaluate((element) => {
+          const form = element.getBoundingClientRect(),
+            card = element.closest('.card-shell')!.getBoundingClientRect();
+          return form.bottom <= card.bottom + 1 && form.right <= card.right + 1;
+        }),
+      )
+      .toBe(true);
+    await panel.screenshot({ path: 'test-results/f10d-payment-narrow.png' });
+    await form.getByRole('button', { name: 'Registrar saída e marcar pago', exact: true }).click();
+    await expect(form).toHaveCount(0);
+    await expect(parent.locator('.save-notice')).toContainText(
+      'Pagamento registrado. Compromisso fora da consulta atual.',
+    );
+    await expect(parent.getByRole('button', { name: 'Vencidos', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await parent.getByRole('button', { name: 'Ver compromisso', exact: true }).click();
+    await expect(info.locator('.status')).toHaveText('Pago');
+    await expect(info.locator('.payment-date')).toHaveText('Pago em 22/10/2026');
+    await expect(info.locator('.history-count')).toHaveText('1 pagamento');
+    await expect(
+      info.getByRole('button', { name: 'Registrar pagamento', exact: true }),
+    ).toHaveCount(0);
+    await expect(info.getByRole('button', { name: 'Editar compromisso', exact: true })).toHaveCount(
+      0,
+    );
+    await expect(parent.locator('[data-calendar-date="2026-10-20"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await panel.screenshot({ path: 'test-results/f10d-paid-detail.png' });
+    await parent.getByRole('button', { name: 'Voltar ao período', exact: true }).click();
+    await expect(parent.getByRole('button', { name: 'Vencidos', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const after = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(after.ok).toBe(true);
+    if (after.ok) {
+      const item = after.value.facts.commitments!.find((row) => row.id === made.commitmentId)!;
+      expect(item.dueOn).toBe('2026-10-20');
+      expect(after.value.facts.movements.length).toBe(made.snapshot.facts.movements.length + 1);
+      const movement = after.value.facts.movements.find(
+        (row) => row.id === item.paymentMovementId,
+      )!;
+      expect(movement.delta.minorUnits).toBe(-15000);
+      expect(movement.on).toBe('2026-10-22');
+    }
+    expect(errors).toEqual([]);
+    await app.close();
+    app = undefined;
+    const reopened = await launch(profile);
+    app = reopened.app;
+    await reopened.page.locator('[data-calendar-date="2026-10-20"]').click();
+    await expect(reopened.page.locator('fd-commitment-detail .payment-date')).toHaveText(
+      'Pago em 22/10/2026',
+    );
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F10d: escolhe despesa explicitamente, recusa conflito, remove pendência e protege pagamento no extrato', async () => {
+  test.setTimeout(120_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const initial = await launch(profile);
+    app = initial.app;
+    const page = initial.page,
+      parent = page.locator('fd-commitment-page'),
+      info = parent.locator('fd-commitment-detail');
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const setup = await page.evaluate(async () => {
+      const expense = await window.finDesk!.storage.createExpense({
+        requestId: crypto.randomUUID(),
+        accountId: 'demo-a',
+        amountMinor: 15000,
+        on: '2026-10-22' as CivilDate,
+        description: 'Registro com nome diferente',
+        merchant: { mode: 'none' },
+        classification: { mode: 'manual', categoryId: 'casa' },
+      });
+      if (!expense.ok) throw new Error(expense.error.message);
+      const bill = await window.finDesk!.storage.createCommitment({
+        requestId: crypto.randomUUID(),
+        accountId: 'demo-a',
+        name: 'Pendência para vincular',
+        amountMinor: 15000,
+        dueOn: '2026-09-20' as CivilDate,
+        categoryId: 'casa',
+        destination: null,
+      });
+      if (!bill.ok) throw new Error(bill.error.message);
+      return { expense: expense.value, bill: bill.value };
+    });
+    await page.reload();
+    await parent.locator(`[data-pending-id="bill:${setup.bill.commitmentId}"]`).click();
+    await info.getByRole('button', { name: 'Registrar pagamento', exact: true }).click();
+    const form = parent.locator('fd-commitment-payment-form');
+    await expect(
+      form.getByRole('button', { name: 'Vincular e marcar pago', exact: true }),
+    ).toBeDisabled();
+    await form.getByRole('radio', { name: /Registro com nome diferente/ }).check();
+    await parent
+      .locator('[data-card-id="commitment-agenda"]')
+      .screenshot({ path: 'test-results/f10d-link-existing.png' });
+    const classified = await page.evaluate(
+      (movementId) => window.finDesk!.storage.classifyMovement({ movementId, categoryId: null }),
+      setup.expense.movementId,
+    );
+    expect(classified.ok).toBe(true);
+    await form.getByRole('button', { name: 'Vincular e marcar pago', exact: true }).click();
+    await expect(form.getByRole('alert')).toContainText('mudou');
+    await expect(form.getByRole('radio', { name: /Registro com nome diferente/ })).toBeChecked();
+    await form.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await info.getByRole('button', { name: 'Registrar pagamento', exact: true }).click();
+    await form.getByRole('radio', { name: /Registro com nome diferente/ }).check();
+    await form.getByRole('button', { name: 'Vincular e marcar pago', exact: true }).click();
+    await expect(parent.locator(`[data-pending-id="bill:${setup.bill.commitmentId}"]`)).toHaveCount(
+      0,
+    );
+    await parent.getByRole('button', { name: 'Ver compromisso', exact: true }).click();
+    await expect(info.locator('.status')).toHaveText('Pago');
+    await expect(info.locator('.payment-date')).toHaveText('Pago em 22/10/2026');
+    await expect(info).toContainText('Sem categoria');
+    const after = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(after.ok && JSON.stringify(after.value.facts.movements)).toBe(
+      JSON.stringify(setup.bill.snapshot.facts.movements),
+    );
+    await page.getByRole('link', { name: 'Movimentações', exact: true }).click();
+    const row = page.locator(`[data-movement-id="${setup.expense.movementId}"]`).first();
+    await expect(row.getByRole('button', { name: 'Excluir despesa', exact: true })).toBeDisabled();
+    await row.getByRole('button', { name: 'Editar despesa', exact: true }).click();
+    const expensePanel = page.locator('fd-expense-panel');
+    await expect(expensePanel.locator('#expense-value')).toHaveAttribute('readonly', '');
+    await expect(expensePanel).toContainText('Pagamento vinculado a compromisso');
+    const accounts = expensePanel.locator('.account-choices button');
+    for (let index = 0; index < (await accounts.count()); index++)
+      await expect(accounts.nth(index)).toBeDisabled();
+    expect(errors).toEqual([]);
   } finally {
     await app?.close();
     await clean(profile);

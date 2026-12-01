@@ -22,6 +22,19 @@ header {
 .edit-commitment:hover {
   color: var(--fd-accent);
 }
+.register-payment {
+  margin: 12px 0 0;
+  padding: 8px 11px;
+  color: var(--fd-accent);
+  border: 1px solid var(--fd-border);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12px;
+  background: #a9c8b50b;
+}
+.register-payment i {
+  margin-right: 5px;
+}
 .status {
   padding: 5px 9px;
   border: 1px solid var(--fd-border);

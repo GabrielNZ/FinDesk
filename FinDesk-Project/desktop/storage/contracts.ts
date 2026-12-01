@@ -4,6 +4,7 @@ import { snapshotShape } from './snapshot-shape';
 import { parseCommitmentPreferences } from '../../application/commitment-preferences';
 import { parseCreateCommitment } from '../../application/commitment-creation';
 import { parseEditCommitment, parseCommitmentEditId } from '../../application/commitment-editing';
+import { parseCommitmentPayment } from '../../application/commitment-payment';
 import { parseCardLayout } from '../../application/card-layout';
 import type { CardLayout } from '../../shared/card-layout';
 import { parseStatementLayout } from '../../application/statement-layout';
@@ -23,6 +24,8 @@ import type {
 } from '../../shared/storage-api';
 
 const messages: Record<StorageErrorCode, string> = {
+  'payment-conflict':
+    'O compromisso ou uma despesa mudou. Cancele e abra o registro de pagamento novamente para conferir os dados atuais.',
   conflict:
     'O compromisso mudou desde a abertura da edição. Cancele e abra a edição novamente para revisar os dados atuais.',
   unavailable:
@@ -213,6 +216,8 @@ export type StorageOperation =
   | 'create-commitment'
   | 'read-commitment-edit'
   | 'edit-commitment'
+  | 'read-commitment-payment'
+  | 'register-commitment-payment'
   | 'read-commitment-cards-layout'
   | 'save-commitment-cards-layout'
   | 'read-commitment-preferences'
@@ -345,6 +350,13 @@ export function parseCommitmentEditRequest(value: unknown) {
     throw new StorageFailure('invalid-request');
   }
 }
+export function parseCommitmentPaymentRequest(value: unknown) {
+  try {
+    return parseCommitmentPayment(value);
+  } catch {
+    throw new StorageFailure('invalid-request');
+  }
+}
 export function parseExpenseEditRead(value: unknown) {
   try {
     return parseExpenseEditId(value);
@@ -392,6 +404,8 @@ export function validateRequest(value: unknown): WorkerRequest {
       'create-commitment',
       'read-commitment-edit',
       'edit-commitment',
+      'read-commitment-payment',
+      'register-commitment-payment',
       'read-invoice-cards-layout',
       'read-commitment-cards-layout',
       'save-commitment-cards-layout',
@@ -432,6 +446,10 @@ export function validateRequest(value: unknown): WorkerRequest {
   if (data['operation'] === 'create-commitment') parseCommitmentRequest(data['payload']);
   else if (data['operation'] === 'read-commitment-edit') parseCommitmentEditRead(data['payload']);
   else if (data['operation'] === 'edit-commitment') parseCommitmentEditRequest(data['payload']);
+  else if (data['operation'] === 'read-commitment-payment')
+    parseCommitmentEditRead(data['payload']);
+  else if (data['operation'] === 'register-commitment-payment')
+    parseCommitmentPaymentRequest(data['payload']);
   else if (data['operation'] === 'delete-expense' || data['operation'] === 'recover-expense')
     parseExpenseLifecycleRequest(data['payload']);
   else if (data['operation'] === 'read-expense-edit') parseExpenseEditRead(data['payload']);

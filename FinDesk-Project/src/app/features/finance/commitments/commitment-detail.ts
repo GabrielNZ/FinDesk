@@ -28,6 +28,7 @@ export class CommitmentDetail {
   readonly historicalSeries = input<CommitmentSeries | null>(null);
   readonly historyRequested = output<CivilDate>();
   readonly editRequested = output<string>();
+  readonly paymentRequested = output<string>();
   readonly editable = computed(() => {
     const occurrence = this.row()?.occurrence;
     return occurrence && editableCommitment(occurrence) ? occurrence.id : null;

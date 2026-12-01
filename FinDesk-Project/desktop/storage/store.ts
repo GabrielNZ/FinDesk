@@ -71,6 +71,12 @@ import {
   planCommitmentEdit,
 } from '../../application/commitment-editing';
 import { parseCreateCommitment, planCommitment } from '../../application/commitment-creation';
+import {
+  commitmentPaymentCandidates,
+  parseCommitmentPayment,
+  planCommitmentPayment,
+} from '../../application/commitment-payment';
+import type { CommitmentPaid, CommitmentPaymentDraft } from '../../shared/commitments';
 import type { DemoSnapshot, FinancePreferences, StorageInfo } from '../../shared/storage-api';
 import { parsePreferences, parseStoredJson, StorageFailure, validateSnapshot } from './contracts';
 import { DEMO_MIGRATIONS, migrate, PREFERENCE_MIGRATIONS } from './migrations';
@@ -208,7 +214,10 @@ export class DemoStore {
       if (prior) {
         if (prior['payload'] !== payload || prior['commitment_id'] !== input.commitmentId)
           throw new StorageFailure('invalid-request');
-        return this.commitmentEditDraft(input.commitmentId);
+        const snapshot = this.readDemo();
+        if (!snapshot.facts.commitments?.some((item) => item.id === input.commitmentId))
+          throw new StorageFailure('corrupt');
+        return { commitmentId: input.commitmentId, snapshot };
       }
       const current = this.commitmentEditDraft(input.commitmentId);
       if (current.token !== input.expectedToken) throw new StorageFailure('conflict');
@@ -255,6 +264,135 @@ export class DemoStore {
         .prepare('INSERT INTO commitment_edits VALUES (?, ?, ?, ?)')
         .run(input.requestId, input.commitmentId, payload, revision);
       return { commitmentId: input.commitmentId, snapshot };
+    });
+  }
+
+  private commitmentPaymentDraft(id: string): CommitmentPaymentDraft {
+    const draft = this.commitmentEditDraft(id);
+    const categories = this.readCategories(),
+      rules = this.getCategoryRules(),
+      merchants = this.getMerchants();
+    const candidates = commitmentPaymentCandidates(draft.snapshot, id);
+    const item = draft.snapshot.facts.commitments!.find((row) => row.id === id)!;
+    const account = draft.snapshot.facts.accounts.find((row) => row.id === item.accountId)!;
+    const token = createHash('sha256')
+      .update(
+        JSON.stringify([
+          draft.token,
+          draft.snapshot.asOf,
+          account,
+          categories.categories,
+          candidates.map((movement) =>
+            this.expenseToken(movement, categories, rules, draft.snapshot.facts.commitments),
+          ),
+        ]),
+      )
+      .digest('hex');
+    return {
+      ...draft,
+      token,
+      candidateIds: candidates.map((movement) => movement.id),
+      categories,
+      rules,
+      merchants,
+    };
+  }
+  getCommitmentPayment(value: unknown): CommitmentPaymentDraft {
+    let id;
+    try {
+      id = parseCommitmentEditId(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    return transaction(this.requireOpen()[0], () => this.commitmentPaymentDraft(id));
+  }
+  private commitmentPaidResult(commitmentId: string, movementId: string): CommitmentPaid {
+    const snapshot = this.readDemo();
+    if (
+      !snapshot.facts.commitments?.some(
+        (row) => row.id === commitmentId && row.paymentMovementId === movementId,
+      )
+    )
+      throw new StorageFailure('corrupt');
+    return {
+      commitmentId,
+      movementId,
+      snapshot,
+      categories: this.readCategories(),
+      rules: this.getCategoryRules(),
+      merchants: this.getMerchants(),
+    };
+  }
+  registerCommitmentPayment(value: unknown): CommitmentPaid {
+    let input;
+    try {
+      input = parseCommitmentPayment(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    const payload = JSON.stringify(input),
+      [demo] = this.requireOpen();
+    return transaction(demo, () => {
+      const prior = demo
+        .prepare(
+          'SELECT payload, commitment_id, movement_id FROM commitment_payments WHERE request_id = ?',
+        )
+        .get(input.requestId);
+      if (prior) {
+        if (prior['payload'] !== payload || prior['commitment_id'] !== input.commitmentId)
+          throw new StorageFailure('invalid-request');
+        return this.commitmentPaidResult(input.commitmentId, prior['movement_id'] as string);
+      }
+      let current;
+      try {
+        current = this.commitmentPaymentDraft(input.commitmentId);
+      } catch (error) {
+        if (error instanceof StorageFailure && error.code === 'invalid-request')
+          throw new StorageFailure('payment-conflict');
+        throw error;
+      }
+      if (current.token !== input.expectedToken) throw new StorageFailure('payment-conflict');
+      const paymentRules = this.readRuleState();
+      let next;
+      try {
+        next = planCommitmentPayment(
+          current.snapshot,
+          current.categories,
+          current.merchants,
+          input,
+          randomUUID(),
+          randomUUID(),
+        );
+      } catch {
+        throw new StorageFailure('invalid-request');
+      }
+      validateSnapshot(next.snapshot);
+      if (
+        Number(
+          demo
+            .prepare('UPDATE demo_state SET payload = ? WHERE singleton = 1')
+            .run(JSON.stringify(next.snapshot)).changes,
+        ) !== 1
+      )
+        throw new StorageFailure('corrupt');
+      if (next.expenseRequest) {
+        if (
+          Number(
+            demo
+              .prepare('UPDATE category_state SET payload = ? WHERE singleton = 1')
+              .run(JSON.stringify(next.categories)).changes,
+          ) !== 1
+        )
+          throw new StorageFailure('corrupt');
+        this.writeRuleState(recordRuleArrivals(paymentRules, next.snapshot.facts.movements));
+        demo
+          .prepare('INSERT INTO expense_requests VALUES (?, ?, ?)')
+          .run(next.expenseRequest.requestId, JSON.stringify(next.expenseRequest), next.movementId);
+      }
+      demo
+        .prepare('INSERT INTO commitment_payments VALUES (?, ?, ?, ?)')
+        .run(input.requestId, input.commitmentId, next.movementId, payload);
+      return this.commitmentPaidResult(input.commitmentId, next.movementId);
     });
   }
 
@@ -377,7 +515,7 @@ export class DemoStore {
 
   info(): StorageInfo {
     this.requireOpen();
-    return { environment: 'demo', schemaVersion: 7 };
+    return { environment: 'demo', schemaVersion: 8 };
   }
 
   private requireOpen(): [DatabaseSync, DatabaseSync] {
@@ -432,6 +570,7 @@ export class DemoStore {
       demo.exec('DELETE FROM expense_edits');
       demo.exec('DELETE FROM commitment_requests');
       demo.exec('DELETE FROM commitment_edits');
+      demo.exec('DELETE FROM commitment_payments');
       demo.exec('DELETE FROM expense_trash');
       demo.exec('DELETE FROM expense_lifecycle_requests');
     });
@@ -553,7 +692,7 @@ export class DemoStore {
     if (movement.origin.externalId !== creation.requestId) throw new StorageFailure('corrupt');
     const categories = this.readCategories(),
       rules = this.getCategoryRules();
-    const token = this.expenseToken(movement, categories, rules);
+    const token = this.expenseToken(movement, categories, rules, snapshot.facts.commitments);
     const effective = categorizedMovements([movement], categories, rules.assignments)[0]!;
     return {
       movementId: id,
@@ -569,6 +708,7 @@ export class DemoStore {
     movement: CashMovement,
     categories: CategoryState,
     rules: RuleCatalogue,
+    commitments: DemoSnapshot['facts']['commitments'],
   ): string {
     const id = movement.id;
     return createHash('sha256')
@@ -579,6 +719,7 @@ export class DemoStore {
           rules.assignments.find((a) => a.movementId === id) ?? null,
           this.expenseEditRevision(id),
           this.expenseLifecycleRevision(id),
+          commitments?.filter((item) => item.paymentMovementId === id) ?? [],
         ]),
       )
       .digest('hex');
@@ -644,7 +785,7 @@ export class DemoStore {
         const current = effective.get(movement.id)!;
         return {
           movement,
-          token: this.expenseToken(movement, categories, rules),
+          token: this.expenseToken(movement, categories, rules, snapshot.facts.commitments),
           effectiveCategoryId: current.kind === 'expense' ? current.categoryId : null,
         };
       })

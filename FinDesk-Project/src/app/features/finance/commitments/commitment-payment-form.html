@@ -1,0 +1,129 @@
+<form class="commitment-form" (ngSubmit)="save()">
+  <h2>Registrar pagamento</h2>
+  <div class="payment-summary">
+    <span>{{ item().name }}</span>
+    <strong>{{ money(item().amount!) }}</strong>
+    <p>{{ account().name }} · Vencimento {{ date(item().dueOn) }}</p>
+  </div>
+  <fieldset [disabled]="busy()">
+    <div class="payment-modes" role="group" aria-label="Como registrar o pagamento">
+      <button
+        type="button"
+        [attr.aria-pressed]="mode() === 'existing'"
+        (click)="switch('existing')"
+      >
+        Vincular despesa
+      </button>
+      <button type="button" [attr.aria-pressed]="mode() === 'new'" (click)="switch('new')">
+        Registrar saída
+      </button>
+    </div>
+    @if (mode() === 'existing') {
+      <p>A saída já está no extrato. Vincular mantém o saldo.</p>
+      @if (candidates().length) {
+        <label
+          >Buscar despesa<input
+            name="search"
+            type="search"
+            autocomplete="off"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event); shownCount.set(8)"
+        /></label>
+        <div
+          class="payment-candidates"
+          role="radiogroup"
+          aria-label="Despesa que pagou o compromisso"
+        >
+          @for (movement of matches().slice(0, shownCount()); track movement.id) {
+            <label class="payment-candidate" [class.selected]="selectedId() === movement.id">
+              <input
+                type="radio"
+                name="paymentMovement"
+                [value]="movement.id"
+                [ngModel]="selectedId()"
+                (ngModelChange)="selectedId.set($event)"
+              />
+              <span
+                ><strong>{{ movement.description }}</strong
+                ><small
+                  >{{ date(movement.on) }} ·
+                  {{
+                    movement.kind === 'expense' && movement.categoryId
+                      ? catalogue.label(movement.categoryId!)
+                      : 'Sem categoria'
+                  }}</small
+                ></span
+              >
+              <b>{{
+                money({ minorUnits: -movement.delta.minorUnits, currency: movement.delta.currency })
+              }}</b>
+            </label>
+          }
+        </div>
+        @if (!matches().length) {
+          <p>Nenhuma despesa encontrada nesta busca.</p>
+        }
+        @if (matches().length > shownCount()) {
+          <button type="button" (click)="shownCount.set(shownCount() + 8)">
+            Mostrar mais despesas
+          </button>
+        }
+      } @else {
+        <p>
+          Nenhuma despesa disponível com a mesma conta, moeda e valor integral. Se a saída ainda não
+          foi registrada, use Registrar saída.
+        </p>
+      }
+    } @else {
+      <p>
+        Será criada uma despesa de {{ money(item().amount!) }} nesta conta, reduzindo o saldo uma
+        única vez.
+      </p>
+      @if (candidates().length) {
+        <p class="candidate-warning">
+          Há {{ candidates().length }}
+          {{ candidates().length === 1 ? 'despesa compatível' : 'despesas compatíveis' }} no
+          extrato. Confira antes de registrar outra saída.
+        </p>
+      }
+      <label
+        >Data do pagamento<input
+          name="paidOn"
+          type="date"
+          required
+          [min]="minDate()"
+          [max]="draft().snapshot.asOf"
+          [ngModel]="on()"
+          (ngModelChange)="on.set($event)"
+      /></label>
+      <p>De {{ date(minDate()!) }} a {{ date(draft().snapshot.asOf) }}</p>
+      <label
+        >Categoria<select
+          name="paymentCategory"
+          [ngModel]="chosenCategory() ?? ''"
+          (ngModelChange)="categoryId.set($event || null)"
+        >
+          <option value="">Sem categoria</option>
+          @for (category of catalogue.categories(); track category.id) {
+            <option [value]="category.id">{{ category.name }}</option>
+          }
+        </select></label
+      >
+    }
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+    <div class="form-actions">
+      <button type="button" (click)="cancel()">Cancelar</button>
+      <button type="submit" [disabled]="busy() || (mode() === 'existing' && !selectedId())">
+        {{
+          busy()
+            ? 'Salvando…'
+            : mode() === 'existing'
+              ? 'Vincular e marcar pago'
+              : 'Registrar saída e marcar pago'
+        }}
+      </button>
+    </div>
+  </fieldset>
+</form>

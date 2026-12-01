@@ -153,6 +153,12 @@ export class Statement {
   readonly trashPanel = signal(false);
   readonly deletingExpenseId = signal<string | null>(null);
   readonly canEditExpense = editableExpense;
+  linkedPayment(id: string): boolean {
+    return (
+      this.context.snapshot()?.facts.commitments?.some((item) => item.paymentMovementId === id) ??
+      false
+    );
+  }
   readonly savedExpenseId = signal<string | null>(null);
   readonly expenseOutside = computed(
     () =>
@@ -488,6 +494,7 @@ export class Statement {
     this.expensePanel.set(true);
   }
   openTrash(row: StatementRow | null = null): void {
+    if (row && this.linkedPayment(row.movement.id)) return;
     if (this.catalogue.busy() || (row && !editableExpense(row.movement))) return;
     this.openCategories();
     this.trashPanel.set(true);

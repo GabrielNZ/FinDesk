@@ -1,5 +1,8 @@
 import type { CivilDate } from '../domain/civil-date';
 import type { DemoSnapshot } from './storage-api';
+import type { CategoryState } from './categories';
+import type { RuleCatalogue } from './category-rules';
+import type { MerchantCatalogue } from './expenses';
 
 export interface CommitmentPreferences {
   readonly version: 1;
@@ -29,4 +32,25 @@ export interface CommitmentEditDraft extends CommitmentCreated {
 export interface EditCommitment extends CreateCommitment {
   readonly commitmentId: string;
   readonly expectedToken: string;
+}
+
+export interface CommitmentPaymentDraft extends CommitmentEditDraft {
+  readonly candidateIds: readonly string[];
+  readonly categories: CategoryState;
+  readonly rules: RuleCatalogue;
+  readonly merchants: MerchantCatalogue;
+}
+export interface RegisterCommitmentPayment {
+  readonly requestId: string;
+  readonly commitmentId: string;
+  readonly expectedToken: string;
+  readonly payment:
+    | { readonly mode: 'existing'; readonly movementId: string }
+    | { readonly mode: 'new'; readonly on: CivilDate; readonly categoryId: string | null };
+}
+export interface CommitmentPaid extends CommitmentCreated {
+  readonly movementId: string;
+  readonly categories: CategoryState;
+  readonly rules: RuleCatalogue;
+  readonly merchants: MerchantCatalogue;
 }

@@ -73,6 +73,12 @@ export function planExpenseEdit(
   const original = snapshot.facts.movements.find((m) => m.id === input.movementId);
   const account = snapshot.facts.accounts.find((a) => a.id === input.accountId);
   if (
+    original?.kind === 'expense' &&
+    snapshot.facts.commitments?.some((item) => item.paymentMovementId === original.id) &&
+    (input.accountId !== original.accountId || input.amountMinor !== -original.delta.minorUnits)
+  )
+    throw new Error('Conta e valor pertencem a um pagamento vinculado a compromisso.');
+  if (
     !original ||
     !editableExpense(original) ||
     !account ||

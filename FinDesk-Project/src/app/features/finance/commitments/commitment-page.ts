@@ -16,6 +16,7 @@ import { CardLayoutAction } from '../cards/card-layout-action';
 import { CARD_LAYOUT_AREA, CardLayoutState } from '../cards/card-layout.service';
 import { CommitmentDetail } from './commitment-detail';
 import { CommitmentForm } from './commitment-form';
+import { CommitmentPaymentForm } from './commitment-payment-form';
 import { CategoryStore } from '../statement/category-store.service';
 import { commitmentPeriod } from '../../../../../application/commitment-period';
 import {
@@ -42,10 +43,14 @@ import {
   containsDate,
   type CivilDate,
 } from '../../../../../domain/civil-date';
-import type { CommitmentPreferences, CommitmentEditDraft } from '../../../../../shared/commitments';
+import type {
+  CommitmentPreferences,
+  CommitmentEditDraft,
+  CommitmentPaymentDraft,
+} from '../../../../../shared/commitments';
 @Component({
   selector: 'fd-commitment-page',
-  imports: [CardBoard, CardLayoutAction, CommitmentDetail, CommitmentForm],
+  imports: [CardBoard, CardLayoutAction, CommitmentDetail, CommitmentForm, CommitmentPaymentForm],
   providers: [CardLayoutState, { provide: CARD_LAYOUT_AREA, useValue: 'finance-commitments' }],
   templateUrl: './commitment-page.html',
   styleUrl: './commitment-page.scss',
@@ -78,6 +83,8 @@ export class CommitmentPage {
   } | null>(null);
   readonly showForm = signal(false);
   readonly editDraft = signal<CommitmentEditDraft | null>(null);
+  readonly paymentDraft = signal<CommitmentPaymentDraft | null>(null);
+  readonly loadingLabel = signal('Abrindo edição…');
   readonly editLoading = signal(false);
   readonly editError = signal<string | null>(null);
   private editReturn: {
@@ -88,7 +95,7 @@ export class CommitmentPage {
     month: CivilDate | null;
     reveal: { id: string; dueOn: CivilDate; returnMonth: CivilDate } | null;
   } | null = null;
-  readonly saveNotice = signal<{ id: string; outside: boolean } | null>(null);
+  readonly saveNotice = signal<{ id: string; outside: boolean; paid: boolean } | null>(null);
   readonly revealTarget = signal<{ id: string; dueOn: CivilDate; returnMonth: CivilDate } | null>(
     null,
   );
@@ -278,7 +285,7 @@ export class CommitmentPage {
       ].find((date) => this.cells().some((cell) => cell.on === date && cell.enabled)) ?? null,
   );
   readonly only = computed(() =>
-    this.historyTarget() || this.revealTarget() || this.showForm()
+    this.historyTarget() || this.revealTarget() || this.showForm() || this.paymentDraft()
       ? null
       : this.preferences().view === 'list'
         ? ('commitment-agenda' as const)
@@ -485,7 +492,8 @@ export class CommitmentPage {
     this.saveNotice.set(null);
   }
   async edit(id: string) {
-    if (this.editLoading() || this.showForm()) return;
+    if (this.editLoading() || this.showForm() || this.paymentDraft()) return;
+    this.loadingLabel.set('Abrindo edição…');
     this.editLoading.set(true);
     this.editError.set(null);
     const key = this.lastContextKey;
@@ -513,7 +521,44 @@ export class CommitmentPage {
       this.editLoading.set(false);
     }
   }
-  created(id: string) {
+  async pay(id: string) {
+    if (this.editLoading() || this.showForm() || this.paymentDraft()) return;
+    this.loadingLabel.set('Abrindo pagamento…');
+    this.editLoading.set(true);
+    this.editError.set(null);
+    const key = this.lastContextKey;
+    try {
+      const result = await window.finDesk!.storage.getCommitmentPayment(id);
+      if (!result.ok) throw new Error(result.error.message);
+      if (key !== this.lastContextKey || this.selected()?.occurrence?.id !== id) return;
+      this.editReturn = {
+        key,
+        day: this.day(),
+        pendingId: this.pendingId(),
+        itemIndex: this.itemIndex(),
+        month: this.month(),
+        reveal: this.revealTarget(),
+      };
+      this.context.snapshot.set(result.value.snapshot);
+      this.catalogue.value.set(result.value.categories);
+      this.catalogue.rules.set(result.value.rules);
+      this.catalogue.merchants.set(result.value.merchants);
+      this.paymentDraft.set(result.value);
+      this.saveNotice.set(null);
+    } catch (cause) {
+      this.editError.set(
+        cause instanceof Error ? cause.message : 'Não foi possível abrir o registro de pagamento.',
+      );
+    } finally {
+      this.editLoading.set(false);
+    }
+  }
+  paid(id: string) {
+    this.paymentDraft.set(null);
+    if (this.revealTarget()) this.returnPeriod();
+    this.created(id, true);
+  }
+  created(id: string, paid = false) {
     this.showForm.set(false);
     const editing = this.editDraft() !== null;
     this.editDraft.set(null);
@@ -531,10 +576,10 @@ export class CommitmentPage {
       { injector: this.injector },
     );
     if (!matching) {
-      this.saveNotice.set({ id, outside: true });
+      this.saveNotice.set({ id, outside: true, paid });
       return;
     }
-    this.saveNotice.set({ id, outside: false });
+    this.saveNotice.set({ id, outside: false, paid });
     this.pendingId.set(null);
     this.month.set(calendarMonth(row.dueOn).start);
     this.day.set(row.dueOn);
@@ -543,6 +588,8 @@ export class CommitmentPage {
   }
   closeForm() {
     const editing = this.editDraft() !== null;
+    const paying = this.paymentDraft() !== null;
+    this.paymentDraft.set(null);
     this.showForm.set(false);
     this.editDraft.set(null);
     const previous = this.editReturn;
@@ -558,7 +605,7 @@ export class CommitmentPage {
       () => {
         const target =
           this.element.nativeElement.querySelector<HTMLElement>(
-            editing ? '.edit-commitment' : '.add-commitment',
+            paying ? '.register-payment' : editing ? '.edit-commitment' : '.add-commitment',
           ) ?? this.element.nativeElement.querySelector<HTMLElement>('.detail-panel');
         target?.focus({ preventScroll: true });
       },

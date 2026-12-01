@@ -17,6 +17,12 @@ try {
       id = request.id;
       let value: unknown;
       switch (request.operation) {
+        case 'read-commitment-payment':
+          value = store.getCommitmentPayment(request.payload);
+          break;
+        case 'register-commitment-payment':
+          value = store.registerCommitmentPayment(request.payload);
+          break;
         case 'read-commitment-edit':
           value = store.getCommitmentEdit(request.payload);
           break;

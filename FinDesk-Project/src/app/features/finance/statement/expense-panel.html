@@ -39,6 +39,7 @@
             >Valor · {{ account()?.openingBalance?.currency ?? 'Selecione a conta' }}</label
           ><input
             id="expense-value"
+            [readOnly]="linked()"
             name="expense-value"
             inputmode="decimal"
             autocomplete="off"
@@ -66,6 +67,7 @@
             <button
               type="button"
               [attr.aria-pressed]="accountId() === account.id"
+              [disabled]="linked()"
               (click)="accountId.set(account.id)"
             >
               <span>{{ account.name }}</span
@@ -73,7 +75,9 @@
             </button>
           }
         </div>
-        @if (editingId()) {
+        @if (linked()) {
+          <p>Pagamento vinculado a compromisso. Conta e valor são preservados.</p>
+        } @else if (editingId()) {
           <p>A troca de conta mantém a moeda original da despesa.</p>
         }
         <label for="expense-description">Descrição</label
