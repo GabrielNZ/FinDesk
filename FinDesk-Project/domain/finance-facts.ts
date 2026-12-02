@@ -122,6 +122,7 @@ export interface SourceCoverage {
 /** Ocorrência explícita de conta; não gera novas ocorrências ou débito de caixa. */
 export interface CommitmentOccurrence {
   readonly nature?: 'planned';
+  readonly ruleRevisionId?: string;
   readonly seriesId?: string | null;
   readonly destination?: string | null;
   readonly categoryId?: string | null;
@@ -144,6 +145,10 @@ export interface CommitmentHistory {
   readonly origin: Origin;
 }
 export interface CommitmentSeries {
+  readonly management?: {
+    readonly endedOn: CivilDate | null;
+    readonly revisions: readonly CommitmentSeriesRevision[];
+  };
   readonly schedule?: {
     readonly name: string;
     readonly firstOn: CivilDate;
@@ -157,6 +162,15 @@ export interface CommitmentSeries {
   readonly frequency: 'monthly' | 'annual';
   readonly priorHistory: readonly CommitmentHistory[];
   readonly origin: Origin;
+}
+
+export interface CommitmentSeriesRevision {
+  readonly id: string;
+  readonly from: CivilDate;
+  readonly name: string;
+  readonly amount: Money;
+  readonly destination: string | null;
+  readonly categoryId: string | null;
 }
 
 /** Fatos e vínculos locais. Não é esquema SQL nem API de importação. */

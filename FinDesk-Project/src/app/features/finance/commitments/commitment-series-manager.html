@@ -1,0 +1,237 @@
+<section class="series-manager commitment-form" aria-label="Gestão de recorrências">
+  <div class="series-heading">
+    <h2 tabindex="-1">
+      {{
+        series()
+          ? mode() === 'edit'
+            ? 'Alterar próximos vencimentos'
+            : mode() === 'end'
+              ? 'Encerrar recorrência'
+              : fields()!.name
+          : 'Recorrências'
+      }}
+    </h2>
+    <div class="series-navigation">
+      @if (series()) {
+        <button
+          type="button"
+          aria-label="Ver todas as recorrências"
+          title="Ver todas as recorrências"
+          (click)="open(null)"
+          [disabled]="busy()"
+        >
+          <i class="pi pi-arrow-left" aria-hidden="true"></i>
+        </button>
+      }
+      <button type="button" aria-label="Fechar recorrências" (click)="cancel()" [disabled]="busy()">
+        <i class="pi pi-times" aria-hidden="true"></i>
+      </button>
+      <button
+        type="button"
+        [attr.aria-label]="focused() ? 'Recolher detalhes' : 'Expandir detalhes'"
+        [attr.aria-pressed]="focused()"
+        (click)="focusRequested.emit()"
+      >
+        <i
+          [class]="focused() ? 'pi pi-window-minimize' : 'pi pi-window-maximize'"
+          aria-hidden="true"
+        ></i>
+      </button>
+    </div>
+  </div>
+  @if (series(); as selected) {
+    @if (mode() === 'view') {
+      <strong class="series-value">{{ money(fields()!.amount!) }}</strong>
+      <p>{{ nextOn() ? 'Valor da próxima previsão' : 'Última configuração registrada' }}</p>
+      <span class="series-account"
+        >{{ accountName(selected) }} ·
+        {{ selected.frequency === 'monthly' ? 'Mensal' : 'Anual' }}</span
+      >
+      <dl>
+        <div>
+          <dt>Destino</dt>
+          <dd>{{ fields()!.destination ?? 'Não informado' }}</dd>
+        </div>
+        <div>
+          <dt>Categoria</dt>
+          <dd>
+            {{ fields()!.categoryId ? catalogue.label(fields()!.categoryId!) : 'Sem categoria' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Primeiro vencimento</dt>
+          <dd>{{ date(selected.schedule!.firstOn) }}</dd>
+        </div>
+        <div>
+          <dt>Término das previsões</dt>
+          <dd>{{ cutoff() ? date(cutoff()!) : 'Sem término informado' }}</dd>
+        </div>
+      </dl>
+      <p>
+        {{
+          nextOn()
+            ? 'Próximo vencimento previsto: ' + date(nextOn()!)
+            : 'Sem novos vencimentos previstos.'
+        }}
+      </p>
+      <div class="series-actions">
+        <button type="button" (click)="begin('edit')" [disabled]="busy() || !nextOn()">
+          Alterar próximos vencimentos
+        </button>
+        <button
+          type="button"
+          (click)="begin('end')"
+          [disabled]="busy() || !!selected.management?.endedOn"
+        >
+          Encerrar recorrência
+        </button>
+      </div>
+      @if (selected.management?.revisions?.length) {
+        <section class="series-history" aria-label="Alterações da recorrência">
+          <h3>Vigências registradas</h3>
+          <p>
+            {{ date(selected.schedule!.firstOn) }} · {{ money(selected.schedule!.amount) }} ·
+            {{ selected.schedule!.name }}
+          </p>
+          @for (revision of selected.management!.revisions; track revision.id) {
+            <p>{{ date(revision.from) }} · {{ money(revision.amount) }} · {{ revision.name }}</p>
+          }
+        </section>
+      }
+    } @else {
+      <p>
+        {{ accountName(selected) }} · {{ selected.frequency === 'monthly' ? 'Mensal' : 'Anual' }} ·
+        {{ selected.schedule!.amount.currency }}
+      </p>
+      @if (mode() === 'edit') {
+        <form (ngSubmit)="save()">
+          <fieldset [disabled]="busy()">
+            <label
+              >A partir do vencimento<input
+                name="seriesFrom"
+                type="date"
+                required
+                [min]="context.snapshot()!.asOf"
+                [ngModel]="from()"
+                (ngModelChange)="from.set($event)"
+            /></label>
+            <p>
+              Escolha uma data da agenda original. Pagamentos registrados e vencimentos anteriores
+              continuam como estavam. Conta, frequência e dia original permanecem iguais.
+            </p>
+            <label
+              >Nome<input
+                name="seriesName"
+                required
+                maxlength="120"
+                [ngModel]="name()"
+                (ngModelChange)="name.set($event)"
+            /></label>
+            <label
+              >Valor fixo<input
+                name="seriesAmount"
+                required
+                inputmode="decimal"
+                [ngModel]="amount()"
+                (ngModelChange)="amount.set($event)"
+            /></label>
+            <label
+              >Destino <span>opcional</span
+              ><input
+                name="seriesDestination"
+                maxlength="160"
+                [ngModel]="destination()"
+                (ngModelChange)="destination.set($event)"
+            /></label>
+            <label
+              >Categoria<select
+                name="seriesCategory"
+                [ngModel]="categoryId() ?? ''"
+                (ngModelChange)="categoryId.set($event || null)"
+              >
+                <option value="">Sem categoria</option>
+                @for (category of catalogue.categories(); track category.id) {
+                  <option [value]="category.id">{{ category.name }}</option>
+                }
+              </select></label
+            >
+            <div class="form-actions">
+              <button type="button" (click)="cancel()">Cancelar</button
+              ><button type="submit">{{ busy() ? 'Salvando…' : 'Salvar alteração' }}</button>
+            </div>
+          </fieldset>
+        </form>
+      } @else {
+        <form (ngSubmit)="requestEnd()">
+          <fieldset [disabled]="busy()">
+            <label
+              >Último dia com previsão<input
+                name="seriesUntil"
+                type="date"
+                required
+                [min]="context.snapshot()!.asOf"
+                [attr.max]="selected.schedule!.until"
+                [ngModel]="until()"
+                (ngModelChange)="until.set($event)"
+                [readonly]="confirming()"
+            /></label>
+            <p>
+              O término inclui esse dia. Previsões posteriores deixam de aparecer; compromissos
+              registrados, pagamentos e despesas permanecem. O serviço não é cancelado no
+              fornecedor.
+            </p>
+            @if (confirming()) {
+              <section class="end-confirmation" role="group" aria-label="Confirmar encerramento">
+                <h3 tabindex="-1">Encerrar as previsões após {{ date(civilDateUntil()) }}?</h3>
+                <p>
+                  Essa ação não apaga o histórico. Para novos vencimentos, cadastre outra
+                  recorrência.
+                </p>
+                <div class="form-actions">
+                  <button type="button" (click)="cancel()">Voltar</button
+                  ><button type="button" (click)="save()">Confirmar encerramento</button>
+                </div>
+              </section>
+            } @else {
+              <div class="form-actions">
+                <button type="button" (click)="cancel()">Cancelar</button
+                ><button type="submit">Revisar encerramento</button>
+              </div>
+            }
+          </fieldset>
+        </form>
+      }
+    }
+  } @else {
+    <div class="series-catalogue">
+      @for (entry of entries(); track entry.id) {
+        <button type="button" class="series-entry" (click)="open(entry.id)">
+          <strong>{{ latest(entry).name }}</strong
+          ><b>{{ money(latest(entry).amount) }}</b>
+          <span
+            >{{ accountName(entry) }} ·
+            {{ entry.frequency === 'monthly' ? 'Mensal' : 'Anual' }}</span
+          >
+          <small>{{
+            entry.management?.endedOn
+              ? 'Previsões até ' + date(entry.management!.endedOn!)
+              : entry.schedule!.until
+                ? 'Previsões até ' + date(entry.schedule!.until!)
+                : 'Sem término informado'
+          }}</small>
+        </button>
+      } @empty {
+        <p>Nenhuma recorrência manual nesta conta. Use Adicionar compromisso para cadastrar.</p>
+      }
+    </div>
+  }
+  @if (busy()) {
+    <p role="status">Aguarde…</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (notice()) {
+    <p role="status">{{ notice() }}</p>
+  }
+</section>

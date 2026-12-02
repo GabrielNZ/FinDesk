@@ -13,10 +13,28 @@
         class="add-commitment"
         (click)="add()"
         [disabled]="
-          showForm() || editLoading() || paymentDraft() !== null || correctionDraft() !== null
+          showForm() ||
+          editLoading() ||
+          paymentDraft() !== null ||
+          correctionDraft() !== null ||
+          managerId() !== undefined
         "
       >
         <i class="pi pi-plus" aria-hidden="true"></i> Adicionar compromisso
+      </button>
+      <button
+        type="button"
+        class="manage-series-list"
+        (click)="manageSeries()"
+        [disabled]="
+          showForm() ||
+          editLoading() ||
+          paymentDraft() !== null ||
+          correctionDraft() !== null ||
+          managerId() !== undefined
+        "
+      >
+        Recorrências
       </button>
       <div class="period-options" role="group" aria-label="Período de compromissos">
         <button
@@ -63,25 +81,37 @@
       <ng-template #content let-id>
         @if (id === 'commitment-agenda') {
           <div class="agenda-content">
-            <div class="detail-tools">
-              <button
-                type="button"
-                class="panel-focus"
-                [attr.aria-label]="
-                  layout.focused() === id ? 'Recolher detalhes' : 'Expandir detalhes'
-                "
-                [attr.aria-pressed]="layout.focused() === id"
-                (click)="toggleFocus(id)"
-              >
-                <i
-                  [class]="
-                    layout.focused() === id ? 'pi pi-window-minimize' : 'pi pi-window-maximize'
+            @if (
+              managerId() === undefined &&
+              (correctionDraft() || paymentDraft() || showForm() || !selected())
+            ) {
+              <div class="detail-tools">
+                <button
+                  type="button"
+                  class="panel-focus"
+                  [attr.aria-label]="
+                    layout.focused() === id ? 'Recolher detalhes' : 'Expandir detalhes'
                   "
-                  aria-hidden="true"
-                ></i>
-              </button>
-            </div>
-            @if (correctionDraft(); as correction) {
+                  [attr.aria-pressed]="layout.focused() === id"
+                  (click)="toggleFocus(id)"
+                >
+                  <i
+                    [class]="
+                      layout.focused() === id ? 'pi pi-window-minimize' : 'pi pi-window-maximize'
+                    "
+                    aria-hidden="true"
+                  ></i>
+                </button>
+              </div>
+            }
+            @if (managerId() !== undefined) {
+              <fd-commitment-series-manager
+                [focused]="layout.focused() === id"
+                (focusRequested)="toggleFocus(id)"
+                [initialId]="managerId() ?? null"
+                (closed)="closeManager()"
+              />
+            } @else if (correctionDraft(); as correction) {
               <fd-commitment-payment-correction-form
                 [draft]="correction"
                 (closed)="closeForm()"
@@ -139,12 +169,15 @@
                   </div>
                 }
                 <fd-commitment-detail
+                  [focused]="layout.focused() === id"
+                  (focusRequested)="toggleFocus(id)"
                   [row]="selected()"
                   [historicalSeries]="historyTarget() ? historySeries() : null"
                   (historyRequested)="openHistory($event)"
                   (editRequested)="edit($event)"
                   (paymentRequested)="pay($event)"
                   (correctionRequested)="correct($event)"
+                  (managementRequested)="manageSeries($event)"
                   [snapshot]="context.snapshot()!"
                   [currency]="context.currencyMode()"
                   [emptyMessage]="

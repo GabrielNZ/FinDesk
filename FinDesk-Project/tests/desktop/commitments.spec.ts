@@ -11,6 +11,195 @@ import { join, resolve, dirname, basename } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { CivilDate } from '../../domain/civil-date';
 
+test('F10g: edição futura no painel, cancelamento, erro sem perda, card estreito e reabertura', async () => {
+  test.setTimeout(120_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(profile);
+    app = launched.app;
+    const page = launched.page,
+      parent = page.locator('fd-commitment-page'),
+      info = parent.locator('fd-commitment-detail');
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const setup = await page.evaluate(async () => {
+      const result = await window.finDesk!.storage.createCommitmentSeries({
+        requestId: crypto.randomUUID(),
+        accountId: 'demo-a',
+        name: 'Recorrência gerenciável',
+        amountMinor: 9000,
+        firstOn: '2026-10-29' as CivilDate,
+        until: null,
+        frequency: 'monthly',
+        destination: 'Destino original',
+        categoryId: 'casa',
+      });
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value;
+    });
+    await page.reload();
+    await parent.locator('[data-calendar-date="2026-10-29"]').click();
+    await info.getByRole('button', { name: 'Gerenciar recorrência', exact: true }).click();
+    const manager = parent.locator('fd-commitment-series-manager');
+    await expect(manager.locator('.series-value')).toHaveText('R$ 90,00');
+    await manager
+      .getByRole('button', { name: 'Alterar próximos vencimentos', exact: true })
+      .click();
+    await expect(manager.locator('[name="seriesFrom"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    expect(await page.evaluate(() => window.finDesk!.storage.getDemo())).toEqual({
+      ok: true,
+      value: setup.snapshot,
+    });
+    await manager
+      .getByRole('button', { name: 'Alterar próximos vencimentos', exact: true })
+      .click();
+    await manager.locator('[name="seriesFrom"]').fill('2026-11-29');
+    await manager.locator('[name="seriesName"]').fill('Recorrência revisada');
+    await manager.locator('[name="seriesAmount"]').fill('95,00');
+    await manager.locator('[name="seriesDestination"]').fill('Destino revisado');
+    await manager.locator('[name="seriesCategory"]').selectOption('');
+    const db = new DatabaseSync(join(profile, 'storage', 'demo.sqlite'));
+    try {
+      db.exec(
+        "CREATE TRIGGER fail_series_ui BEFORE INSERT ON commitment_series_changes BEGIN SELECT RAISE(ABORT,'falha simulada'); END",
+      );
+      await manager.getByRole('button', { name: 'Salvar alteração', exact: true }).click();
+      await expect(manager.getByRole('alert')).toBeVisible();
+      await expect(manager.locator('[name="seriesAmount"]')).toHaveValue('95,00');
+      db.exec('DROP TRIGGER fail_series_ui');
+    } finally {
+      db.close();
+    }
+    const panel = parent.locator('[data-card-id="commitment-agenda"]');
+    await panel.screenshot({ path: 'test-results/f10g-edit-wide.png' });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 950));
+    await expect
+      .poll(() =>
+        manager.evaluate((node) => {
+          const content = node.getBoundingClientRect(),
+            card = node.closest('.card-shell')!.getBoundingClientRect();
+          return content.bottom <= card.bottom + 1 && content.right <= card.right + 1;
+        }),
+      )
+      .toBe(true);
+    await panel.screenshot({ path: 'test-results/f10g-edit-narrow.png' });
+    await manager.getByRole('button', { name: 'Salvar alteração', exact: true }).click();
+    await expect(manager.getByRole('status')).toContainText('Alteração salva');
+    await manager.getByRole('button', { name: 'Fechar recorrências', exact: true }).click();
+    await expect(
+      info.getByRole('button', { name: 'Gerenciar recorrência', exact: true }),
+    ).toBeFocused();
+    await expect(info.locator('.commitment-value')).toHaveText('R$ 90,00');
+    await page.getByRole('button', { name: 'Expandir seleção do mês', exact: true }).click();
+    await page.getByRole('button', { name: 'Próximo mês', exact: true }).click();
+    await parent.locator('[data-calendar-date="2026-11-29"]').click();
+    await expect(info.locator('.commitment-value')).toHaveText('R$ 95,00');
+    await expect(info).toContainText('Destino revisado');
+    await expect(info).toContainText('Sem categoria');
+    const after = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(after.ok && after.value.facts.movements).toEqual(setup.snapshot.facts.movements);
+    expect(errors).toEqual([]);
+    await app.close();
+    app = undefined;
+    const reopened = await launch(profile);
+    app = reopened.app;
+    await reopened.page.locator('.manage-series-list').click();
+    await expect(reopened.page.locator('.series-catalogue')).toContainText('Recorrência revisada');
+    await expect(reopened.page.locator('.series-catalogue')).toContainText('R$ 95,00');
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F10g/D198: encerramento confirmado preserva pago adiantado e remoção conserva compromisso', async () => {
+  test.setTimeout(120_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(profile);
+    app = launched.app;
+    const page = launched.page,
+      parent = page.locator('fd-commitment-page'),
+      info = parent.locator('fd-commitment-detail');
+    const setup = await page.evaluate(async () => {
+      const made = await window.finDesk!.storage.createCommitmentSeries({
+        requestId: crypto.randomUUID(),
+        accountId: 'demo-a',
+        name: 'Recorrência para encerrar',
+        amountMinor: 90000,
+        firstOn: '2026-11-06' as CivilDate,
+        until: null,
+        frequency: 'monthly',
+        destination: null,
+        categoryId: 'casa',
+      });
+      if (!made.ok) throw new Error(made.error.message);
+      const id = made.value.snapshot.facts.commitmentSeries!.at(-1)!.id;
+      const draft = await window.finDesk!.storage.getCommitmentPayment(
+        `recurring:${id}:2026-12-06`,
+      );
+      if (!draft.ok) throw new Error(draft.error.message);
+      const paid = await window.finDesk!.storage.registerCommitmentPayment({
+        requestId: crypto.randomUUID(),
+        commitmentId: draft.value.commitmentId,
+        expectedToken: draft.value.token,
+        payment: { mode: 'new', on: '2026-10-29' as CivilDate, categoryId: 'casa' },
+      });
+      if (!paid.ok) throw new Error(paid.error.message);
+      return { id, paid: paid.value };
+    });
+    await page.reload();
+    await parent.locator('.manage-series-list').click();
+    const manager = parent.locator('fd-commitment-series-manager');
+    await expect(manager.locator('.series-entry')).toHaveCount(1);
+    await parent
+      .locator('[data-card-id="commitment-agenda"]')
+      .screenshot({ path: 'test-results/f10g-catalogue-aligned.png' });
+    await manager.getByRole('button', { name: /Recorrência para encerrar/ }).click();
+    await manager.getByRole('button', { name: 'Encerrar recorrência', exact: true }).click();
+    await manager.locator('[name="seriesUntil"]').fill('2026-11-30');
+    await manager.getByRole('button', { name: 'Revisar encerramento', exact: true }).click();
+    await expect(manager.locator('.end-confirmation h3')).toBeFocused();
+    await parent
+      .locator('[data-card-id="commitment-agenda"]')
+      .screenshot({ path: 'test-results/f10g-end-confirmation.png' });
+    await page.keyboard.press('Escape');
+    await expect(manager.locator('[name="seriesUntil"]')).toBeFocused();
+    await expect(manager.locator('.end-confirmation')).toHaveCount(0);
+    const untouched = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(untouched).toEqual({ ok: true, value: setup.paid.snapshot });
+    await manager.getByRole('button', { name: 'Revisar encerramento', exact: true }).click();
+    await manager.getByRole('button', { name: 'Confirmar encerramento', exact: true }).click();
+    await expect(manager.getByRole('status')).toContainText('Encerramento registrado');
+    await expect(
+      manager.getByRole('button', { name: 'Encerrar recorrência', exact: true }),
+    ).toBeDisabled();
+    await manager.getByRole('button', { name: 'Fechar recorrências', exact: true }).click();
+    await page.getByRole('button', { name: 'Expandir seleção do mês', exact: true }).click();
+    await page.getByRole('button', { name: 'Próximo mês', exact: true }).click();
+    await page.getByRole('button', { name: 'Próximo mês', exact: true }).click();
+    await parent.locator('[data-calendar-date="2026-12-06"]').click();
+    await expect(info.locator('.status')).toHaveText('Pago');
+    await info.getByRole('button', { name: 'Corrigir vínculo', exact: true }).click();
+    const correction = parent.locator('fd-commitment-payment-correction-form');
+    await correction.getByRole('button', { name: 'Remover vínculo', exact: true }).click();
+    await correction.getByRole('button', { name: 'Confirmar remoção', exact: true }).click();
+    await expect(info.locator('.commitment-value')).toHaveText('R$ 900,00');
+    await expect(info).toContainText('Valor registrado para este vencimento');
+    await expect(info.locator('.status')).toHaveText('A vencer');
+    const after = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(after.ok && after.value.facts.movements).toEqual(setup.paid.snapshot.facts.movements);
+    await parent.locator('.manage-series-list').click();
+    await expect(manager.locator('.series-catalogue')).toContainText('Previsões até 30/11/2026');
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
 test('F10f: cadastra mensal, cancela sem gravar, paga uma ocorrência e preserva os outros meses', async () => {
   test.setTimeout(120_000);
   const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));

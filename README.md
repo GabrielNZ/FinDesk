@@ -12,6 +12,8 @@ Corrigir vínculo, no detalhe pago, troca a despesa associada ou remove a associ
 
 Adicionar compromisso também oferece Mensal e Anual com valor fixo, primeiro vencimento e término opcional. A agenda acompanha a regra no período consultado, preservando o dia original após meses curtos. Valores previstos não alteram o saldo nem contam como pagamentos. Registrar pagamento e Corrigir vínculo atuam somente no vencimento escolhido das novas séries manuais. Ver [Cadastro de compromisso recorrente](docs/financas/COMPROMISSO_RECORRENTE.md).
 
+Recorrências, em Compromissos, reúne as séries manuais no painel direito, inclusive encerradas. Gerenciar recorrência no detalhe permite alterar nome, valor fixo, destino e categoria a partir de um vencimento escolhido, ou encerrar previsões com confirmação. Pagamentos e registros anteriores preservam suas regras/valores; remover vínculo mantém o compromisso registrado e a despesa. Ver [Gestão de recorrência](docs/financas/GESTAO_RECORRENCIA.md).
+
 ## Instalar e executar
 
 O código e as ferramentas da aplicação ficam em `FinDesk-Project/`. A documentação e o contexto permanecem fora dela:

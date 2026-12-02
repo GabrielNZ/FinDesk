@@ -734,7 +734,7 @@ test('FIN-047/048: estrutura financeira inválida e versão futura do agregado p
     const store = new DemoStore(root);
     const data = store.readDemo();
     store.close();
-    if (incompatible) data.formatVersion = 6;
+    if (incompatible) data.formatVersion = 7;
     else data.facts.movements[0].kind = 'unknown';
     const filename = join(root, 'demo.sqlite');
     const db = new DatabaseSync(filename);

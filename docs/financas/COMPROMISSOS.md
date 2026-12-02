@@ -2,6 +2,8 @@
 
 ## Revisão D195 — solicitada em 02/12/2026
 
+Refinamentos posteriores em 02/12/2026, aprovados junto da F10g: botão de expandir à direita do selo de situação, nome alinhado nessa mesma faixa e valor logo abaixo; cabeçalho de Recorrências também reúne título e controles. Formulários/estado vazio preservam controle acessível. Build web, lint e quatro fluxos Electron de composição/foco/gestão passaram; capturas inspecionadas.
+
 **Aprovada em 02/12/2026**, junto da F10f, após os refinamentos abaixo. A resposta “Aprovado! Vamos para o proximo” autoriza commit/push pela política vigente. Relato de validação abaixo preserva o estado no momento da apresentação; situação atual em PROJECT_STATUS.
 
 Retirada também a etiqueta com data / Todos os dias exibida após selecionar um dia, por solicitação de Gabriel. A seleção continua destacada no calendário e pode ser desfeita clicando no mesmo dia; retorno por Escape preservado. Template/CSS revisados e build web passou.

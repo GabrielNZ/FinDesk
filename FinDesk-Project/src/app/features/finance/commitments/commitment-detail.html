@@ -1,28 +1,51 @@
 <section class="commitment-information" aria-label="Informações do compromisso">
   @if (row(); as value) {
-    <header>
-      @if (editable(); as id) {
+    <div class="commitment-heading">
+      <header>
+        @if (editable(); as id) {
+          <button
+            type="button"
+            class="edit-commitment"
+            aria-label="Editar compromisso"
+            title="Editar compromisso"
+            (click)="editRequested.emit(id)"
+          >
+            <i class="pi pi-pencil" aria-hidden="true"></i>
+          </button>
+        }
+        <span
+          class="status"
+          [class.overdue]="value.status === 'overdue'"
+          [class.paid]="value.status === 'paid'"
+          >{{ status() }}</span
+        >
         <button
           type="button"
-          class="edit-commitment"
-          aria-label="Editar compromisso"
-          title="Editar compromisso"
-          (click)="editRequested.emit(id)"
+          class="panel-focus"
+          [attr.aria-label]="focused() ? 'Recolher detalhes' : 'Expandir detalhes'"
+          [attr.aria-pressed]="focused()"
+          (click)="focusRequested.emit()"
         >
-          <i class="pi pi-pencil" aria-hidden="true"></i>
+          <i
+            [class]="focused() ? 'pi pi-window-minimize' : 'pi pi-window-maximize'"
+            aria-hidden="true"
+          ></i>
         </button>
+      </header>
+      @if (!value.invoice) {
+        <h3>{{ value.name }}</h3>
       }
-      <span
-        class="status"
-        [class.overdue]="value.status === 'overdue'"
-        [class.paid]="value.status === 'paid'"
-        >{{ status() }}</span
-      >
-    </header>
-    @if (!value.invoice) {
-      <h3>{{ value.name }}</h3>
-    }
+    </div>
     <strong class="commitment-value">{{ money(shown()) }}</strong>
+    @if (manageable(); as id) {
+      <button
+        type="button"
+        class="register-payment manage-series"
+        (click)="managementRequested.emit(id)"
+      >
+        Gerenciar recorrência
+      </button>
+    }
     @if (payable(); as id) {
       <button type="button" class="register-payment" (click)="paymentRequested.emit(id)">
         <i class="pi pi-check" aria-hidden="true"></i> Registrar pagamento
@@ -46,6 +69,9 @@
     }
     @if (value.planned) {
       <p class="value-note planned-note">Valor previsto pela recorrência</p>
+    }
+    @if (value.preserved) {
+      <p class="value-note">Valor registrado para este vencimento</p>
     }
     @if (historicalSeries()) {
       <p class="value-note">Registro histórico · {{ date(value.dueOn) }}</p>

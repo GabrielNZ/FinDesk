@@ -30,6 +30,30 @@ export interface CommitmentCreated {
   readonly snapshot: DemoSnapshot;
 }
 
+export interface CommitmentSeriesDraft {
+  readonly seriesId: string;
+  readonly snapshot: DemoSnapshot;
+  readonly token: string;
+}
+export interface ChangeCommitmentSeries {
+  readonly seriesId: string;
+  readonly requestId: string;
+  readonly expectedToken: string;
+  readonly change:
+    | {
+        readonly mode: 'edit';
+        readonly from: CivilDate;
+        readonly name: string;
+        readonly amountMinor: number;
+        readonly destination: string | null;
+        readonly categoryId: string | null;
+      }
+    | { readonly mode: 'end'; readonly until: CivilDate };
+}
+export interface CommitmentSeriesChanged extends CommitmentSeriesDraft {
+  readonly replayed: boolean;
+}
+
 export interface CommitmentEditDraft extends CommitmentCreated {
   readonly token: string;
 }

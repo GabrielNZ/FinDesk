@@ -6,6 +6,9 @@ import type { StorageApi } from '../shared/storage-api';
 const api: DesktopApi = Object.freeze({
   getRuntimeInfo: (): Promise<DesktopRuntimeInfo> => ipcRenderer.invoke('findesk:runtime-info'),
   storage: Object.freeze<StorageApi>({
+    getCommitmentSeries: (id) => ipcRenderer.invoke('findesk:commitment-series-read', id),
+    changeCommitmentSeries: (value) =>
+      ipcRenderer.invoke('findesk:commitment-series-change', value),
     createCommitment: (value) => ipcRenderer.invoke('findesk:commitment-create', value),
     createCommitmentSeries: (value) =>
       ipcRenderer.invoke('findesk:commitment-series-create', value),

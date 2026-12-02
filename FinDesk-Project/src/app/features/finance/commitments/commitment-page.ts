@@ -18,6 +18,7 @@ import { CommitmentDetail } from './commitment-detail';
 import { CommitmentForm } from './commitment-form';
 import { CommitmentPaymentForm } from './commitment-payment-form';
 import { CommitmentPaymentCorrectionForm } from './commitment-payment-correction-form';
+import { CommitmentSeriesManager } from './commitment-series-manager';
 import { scheduledCommitment } from '../../../../../application/commitment-series';
 import { CategoryStore } from '../statement/category-store.service';
 import { commitmentPeriod } from '../../../../../application/commitment-period';
@@ -61,6 +62,7 @@ type CommitmentNoticeKind = 'saved' | 'paid' | 'corrected' | 'unlinked' | 'repla
     CommitmentForm,
     CommitmentPaymentForm,
     CommitmentPaymentCorrectionForm,
+    CommitmentSeriesManager,
   ],
   providers: [CardLayoutState, { provide: CARD_LAYOUT_AREA, useValue: 'finance-commitments' }],
   templateUrl: './commitment-page.html',
@@ -94,6 +96,8 @@ export class CommitmentPage {
     returnMonth: CivilDate;
   } | null>(null);
   readonly showForm = signal(false);
+  readonly managerId = signal<string | null | undefined>(undefined);
+  private seriesFocusReturn = '.manage-series-list';
   readonly editDraft = signal<CommitmentEditDraft | null>(null);
   readonly paymentDraft = signal<CommitmentPaymentDraft | null>(null);
   readonly correctionDraft = signal<CommitmentPaymentCorrectionDraft | null>(null);
@@ -272,9 +276,9 @@ export class CommitmentPage {
       .snapshot()
       ?.facts.commitmentSeries?.find((item) => item.id === row.occurrence?.seriesId);
     const categoryId =
-      series?.categoryId ??
-      row.occurrence?.categoryId ??
-      (row.payment?.kind === 'expense' ? row.payment.categoryId : null);
+      row.occurrence?.categoryId !== undefined
+        ? row.occurrence.categoryId
+        : (series?.categoryId ?? (row.payment?.kind === 'expense' ? row.payment.categoryId : null));
     const category = this.catalogue.category(categoryId);
     return {
       image,
@@ -315,6 +319,7 @@ export class CommitmentPage {
       const key = `${this.context.accountId()}|${range?.start ?? ''}|${range?.end ?? ''}`;
       if (key === this.lastContextKey) return;
       this.lastContextKey = key;
+      this.managerId.set(undefined);
       this.day.set(null);
       this.historyTarget.set(null);
       this.revealTarget.set(null);
@@ -486,6 +491,23 @@ export class CommitmentPage {
     this.editReturn = null;
     this.showForm.set(true);
     this.saveNotice.set(null);
+  }
+  manageSeries(id: string | null = null) {
+    if (this.showForm() || this.paymentDraft() || this.correctionDraft() || this.editLoading())
+      return;
+    this.revealDetails();
+    this.seriesFocusReturn = id ? 'fd-commitment-detail .manage-series' : '.manage-series-list';
+    this.managerId.set(id);
+  }
+  closeManager() {
+    this.managerId.set(undefined);
+    afterNextRender(
+      () =>
+        this.element.nativeElement
+          .querySelector<HTMLElement>(this.seriesFocusReturn)
+          ?.focus({ preventScroll: true }),
+      { injector: this.injector },
+    );
   }
   async edit(id: string) {
     if (this.editLoading() || this.showForm() || this.paymentDraft() || this.correctionDraft())

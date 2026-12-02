@@ -11,6 +11,9 @@ import type {
   CommitmentPaymentCorrectionDraft,
   CorrectCommitmentPayment,
   CreateCommitmentSeries,
+  CommitmentSeriesDraft,
+  CommitmentSeriesChanged,
+  ChangeCommitmentSeries,
 } from '../../shared/commitments';
 import type {
   ExpenseLifecycleRequest,
@@ -44,6 +47,14 @@ import type {
 
 /** Canal interno para um único worker; sem SQL, eval ou caminho em mensagens. */
 export class StorageClient {
+  getCommitmentSeries(id: string): Promise<StorageResult<CommitmentSeriesDraft>> {
+    return this.request('read-commitment-series', id);
+  }
+  changeCommitmentSeries(
+    value: ChangeCommitmentSeries,
+  ): Promise<StorageResult<CommitmentSeriesChanged>> {
+    return this.request('change-commitment-series', value);
+  }
   createCommitmentSeries(value: CreateCommitmentSeries): Promise<StorageResult<CommitmentCreated>> {
     return this.request('create-commitment-series', value);
   }

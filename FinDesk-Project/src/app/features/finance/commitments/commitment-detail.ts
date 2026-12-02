@@ -27,11 +27,20 @@ import { CategoryStore } from '../statement/category-store.service';
 })
 export class CommitmentDetail {
   readonly row = input<CommitmentRow | null>(null);
+  readonly focused = input(false);
+  readonly focusRequested = output<void>();
   readonly historicalSeries = input<CommitmentSeries | null>(null);
   readonly historyRequested = output<CivilDate>();
   readonly editRequested = output<string>();
   readonly paymentRequested = output<string>();
   readonly correctionRequested = output<string>();
+  readonly managementRequested = output<string>();
+  readonly manageable = computed(() => {
+    const series = this.insight()?.series;
+    return series?.schedule && series.origin.sourceId === 'findesk-manual-series'
+      ? series.id
+      : null;
+  });
   readonly correctable = computed(() => {
     const item = this.row()?.occurrence;
     return item && correctableCommitmentPayment(item, this.snapshot()) ? item.id : null;
@@ -89,6 +98,7 @@ export class CommitmentDetail {
   readonly destination = computed(() => {
     const row = this.row(),
       payment = this.payment();
+    if (this.insight()?.series?.schedule) return row?.occurrence?.destination ?? 'Não informado';
     return (
       this.historicalSeries()?.destination ??
       this.insight()?.series?.destination ??
@@ -109,11 +119,13 @@ export class CommitmentDetail {
           ?.categories.map((part) => part.categoryId) ?? [])
       : payment?.kind === 'expense'
         ? [payment.categoryId]
-        : (this.historicalSeries() ?? this.insight()?.series)
-          ? [(this.historicalSeries() ?? this.insight()!.series)!.categoryId]
-          : row?.occurrence?.categoryId !== undefined
-            ? [row.occurrence.categoryId]
-            : [];
+        : this.insight()?.series?.schedule
+          ? [row?.occurrence?.categoryId ?? null]
+          : (this.historicalSeries() ?? this.insight()?.series)
+            ? [(this.historicalSeries() ?? this.insight()!.series)!.categoryId]
+            : row?.occurrence?.categoryId !== undefined
+              ? [row.occurrence.categoryId]
+              : [];
     return [...new Set(ids)].map((id) => ({
       id: id ?? 'uncategorized',
       name:

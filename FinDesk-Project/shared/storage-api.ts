@@ -11,6 +11,9 @@ import type {
   CommitmentPaymentCorrectionDraft,
   CorrectCommitmentPayment,
   CreateCommitmentSeries,
+  CommitmentSeriesDraft,
+  ChangeCommitmentSeries,
+  CommitmentSeriesChanged,
 } from './commitments';
 import type { FinanceFacts } from '../domain/finance-facts';
 import type { CardLayout } from './card-layout';
@@ -31,7 +34,7 @@ import type {
 } from './expenses';
 
 export interface DemoSnapshot {
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 6;
   readonly seedId: 'demo-financas-v1';
   readonly seedVersion: 1 | 2 | 3 | 4 | 5 | 6;
   readonly asOf: CivilDate;
@@ -61,6 +64,7 @@ export type StorageErrorCode =
   | 'invalid-request'
   | 'closed'
   | 'conflict'
+  | 'series-conflict'
   | 'payment-conflict';
 export type StorageResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -71,10 +75,14 @@ export type StorageResult<T> =
 
 export interface StorageInfo {
   readonly environment: 'demo';
-  readonly schemaVersion: 10;
+  readonly schemaVersion: 11;
 }
 
 export interface StorageApi {
+  getCommitmentSeries(id: string): Promise<StorageResult<CommitmentSeriesDraft>>;
+  changeCommitmentSeries(
+    value: ChangeCommitmentSeries,
+  ): Promise<StorageResult<CommitmentSeriesChanged>>;
   createCommitmentSeries(value: CreateCommitmentSeries): Promise<StorageResult<CommitmentCreated>>;
   createCommitment(value: CreateCommitment): Promise<StorageResult<CommitmentCreated>>;
   getCommitmentEdit(id: string): Promise<StorageResult<CommitmentEditDraft>>;
@@ -127,6 +135,8 @@ export interface StorageApi {
 }
 
 export const STORAGE_CHANNELS = {
+  getCommitmentSeries: 'findesk:commitment-series-read',
+  changeCommitmentSeries: 'findesk:commitment-series-change',
   createCommitmentSeries: 'findesk:commitment-series-create',
   createCommitment: 'findesk:commitment-create',
   getCommitmentEdit: 'findesk:commitment-edit-read',

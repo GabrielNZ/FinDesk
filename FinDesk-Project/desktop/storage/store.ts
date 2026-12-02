@@ -72,6 +72,12 @@ import {
 } from '../../application/commitment-editing';
 import { parseCreateCommitment, planCommitment } from '../../application/commitment-creation';
 import {
+  managedSeries,
+  parseSeriesChange,
+  planSeriesChange,
+} from '../../application/commitment-series-management';
+import type { CommitmentSeriesDraft, CommitmentSeriesChanged } from '../../shared/commitments';
+import {
   parseCreateCommitmentSeries,
   parsePayableCommitmentId,
   payableCommitment,
@@ -135,6 +141,81 @@ function transaction<T>(database: DatabaseSync, operation: () => T): T {
 export class DemoStore {
   private demo: DatabaseSync | undefined;
   private preferences: DatabaseSync | undefined;
+  getCommitmentSeries(value: unknown): CommitmentSeriesDraft {
+    let id;
+    try {
+      id = parseCommitmentEditId(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    return transaction(this.requireOpen()[0], () => this.seriesDraft(id));
+  }
+  private seriesDraft(id: string): CommitmentSeriesDraft {
+    const snapshot = this.readDemo();
+    let series;
+    try {
+      series = managedSeries(snapshot, id);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    const occurrences = snapshot.facts.commitments!.filter((item) => item.seriesId === id);
+    const changes = this.requireOpen()[0]
+      .prepare('SELECT count(*) AS revision FROM commitment_series_changes WHERE series_id = ?')
+      .get(id)!['revision'];
+    const token = createHash('sha256')
+      .update(
+        JSON.stringify([
+          series,
+          snapshot.asOf,
+          changes,
+          this.readCategories(),
+          occurrences.map((item) => [item, this.commitmentPaymentRevision(item.id)]),
+        ]),
+      )
+      .digest('hex');
+    return { seriesId: id, snapshot, token };
+  }
+  changeCommitmentSeries(value: unknown): CommitmentSeriesChanged {
+    let input;
+    try {
+      input = parseSeriesChange(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    const [demo] = this.requireOpen(),
+      payload = JSON.stringify(input);
+    return transaction(demo, () => {
+      const prior = demo
+        .prepare('SELECT series_id, payload FROM commitment_series_changes WHERE request_id = ?')
+        .get(input.requestId);
+      if (prior) {
+        if (prior['payload'] !== payload || prior['series_id'] !== input.seriesId)
+          throw new StorageFailure('invalid-request');
+        return { ...this.seriesDraft(input.seriesId), replayed: true };
+      }
+      const current = this.seriesDraft(input.seriesId);
+      if (current.token !== input.expectedToken) throw new StorageFailure('series-conflict');
+      let next;
+      try {
+        next = planSeriesChange(current.snapshot, this.readCategories(), input);
+      } catch {
+        throw new StorageFailure('invalid-request');
+      }
+      validateSnapshot(next);
+      if (
+        Number(
+          demo
+            .prepare('UPDATE demo_state SET payload = ? WHERE singleton = 1')
+            .run(JSON.stringify(next)).changes,
+        ) !== 1
+      )
+        throw new StorageFailure('corrupt');
+      demo
+        .prepare('INSERT INTO commitment_series_changes VALUES (?, ?, ?)')
+        .run(input.requestId, input.seriesId, payload);
+      return { ...this.seriesDraft(input.seriesId), replayed: false };
+    });
+  }
   createCommitmentSeries(value: unknown): CommitmentCreated {
     let input;
     try {
@@ -698,7 +779,7 @@ export class DemoStore {
 
   info(): StorageInfo {
     this.requireOpen();
-    return { environment: 'demo', schemaVersion: 10 };
+    return { environment: 'demo', schemaVersion: 11 };
   }
 
   private requireOpen(): [DatabaseSync, DatabaseSync] {
@@ -756,6 +837,7 @@ export class DemoStore {
       demo.exec('DELETE FROM commitment_payments');
       demo.exec('DELETE FROM commitment_payment_changes');
       demo.exec('DELETE FROM commitment_series_requests');
+      demo.exec('DELETE FROM commitment_series_changes');
       demo.exec('DELETE FROM expense_trash');
       demo.exec('DELETE FROM expense_lifecycle_requests');
     });

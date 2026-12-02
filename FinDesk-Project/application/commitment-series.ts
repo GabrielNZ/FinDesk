@@ -4,6 +4,8 @@ import {
   scheduledOccurrence,
   scheduledOccurrences,
   scheduledReference,
+  scheduledDueOn,
+  recordedScheduledOccurrence,
 } from '../domain/commitment-schedule';
 import type { CommitmentOccurrence, CommitmentSeries } from '../domain/finance-facts';
 import { money } from '../domain/money';
@@ -73,7 +75,7 @@ export function planCommitmentSeries(
     commitmentId: scheduledOccurrence(series, input.firstOn).id,
     snapshot: {
       ...snapshot,
-      formatVersion: 5,
+      formatVersion: snapshot.formatVersion === 6 ? 6 : 5,
       facts: { ...snapshot.facts, commitmentSeries: [...snapshot.facts.commitmentSeries, series] },
     },
   };
@@ -89,7 +91,9 @@ export function scheduledCommitment(
   const reference = scheduledReference(id);
   if (!reference) return null;
   const series = snapshot.facts.commitmentSeries?.find((item) => item.id === reference.seriesId);
-  return series?.schedule ? scheduledOccurrence(series, reference.on) : null;
+  return series?.schedule && scheduledDueOn(series, reference.on) === reference.on
+    ? scheduledOccurrence(series, reference.on)
+    : null;
 }
 export function payableSnapshot(snapshot: DemoSnapshot, id: string): DemoSnapshot {
   if (snapshot.facts.commitments?.some((item) => item.id === id)) return snapshot;
@@ -102,7 +106,10 @@ export function payableSnapshot(snapshot: DemoSnapshot, id: string): DemoSnapsho
 }
 export function isScheduledCommitment(snapshot: DemoSnapshot, item: CommitmentOccurrence): boolean {
   if (item.nature !== 'planned' || item.origin.sourceId !== MANUAL_SERIES_SOURCE) return false;
-  const expected = scheduledCommitment(snapshot, item.id);
+  const series = snapshot.facts.commitmentSeries?.find((row) => row.id === item.seriesId);
+  const expected = series?.schedule
+    ? recordedScheduledOccurrence(series, item.dueOn, item.ruleRevisionId)
+    : null;
   return (
     !!expected &&
     expected.seriesId === item.seriesId &&

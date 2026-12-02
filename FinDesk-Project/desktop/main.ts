@@ -40,6 +40,7 @@ import {
   parseCommitmentPaymentCorrectionRequest,
   parseCommitmentSeriesRequest,
   parseCommitmentPaymentRead,
+  parseSeriesChangeRequest,
   StorageFailure,
 } from './storage/contracts';
 import { storageDirectory } from './storage/paths';
@@ -196,6 +197,30 @@ async function start(): Promise<void> {
     try {
       return (
         storage?.createCommitment(parseCommitmentRequest(args[0])) ??
+        failure(new StorageFailure('unavailable'))
+      );
+    } catch (error) {
+      return failure(error);
+    }
+  });
+  ipcMain.handle(STORAGE_CHANNELS.getCommitmentSeries, (event, ...args: unknown[]) => {
+    if (!trustedSender(event) || args.length !== 1)
+      return failure(new StorageFailure('invalid-request'));
+    try {
+      return (
+        storage?.getCommitmentSeries(parseCommitmentEditRead(args[0])) ??
+        failure(new StorageFailure('unavailable'))
+      );
+    } catch (error) {
+      return failure(error);
+    }
+  });
+  ipcMain.handle(STORAGE_CHANNELS.changeCommitmentSeries, (event, ...args: unknown[]) => {
+    if (!trustedSender(event) || args.length !== 1)
+      return failure(new StorageFailure('invalid-request'));
+    try {
+      return (
+        storage?.changeCommitmentSeries(parseSeriesChangeRequest(args[0])) ??
         failure(new StorageFailure('unavailable'))
       );
     } catch (error) {

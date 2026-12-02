@@ -5,6 +5,7 @@ import {
   scheduledDueOn,
   scheduledId,
   scheduledReference,
+  recordedScheduledOccurrence,
 } from './commitment-schedule';
 import type { FinanceFacts, Origin } from './finance-facts';
 
@@ -267,6 +268,38 @@ export function validateFacts(facts: FinanceFacts): void {
       )
         throw new RangeError('Regra de compromisso inválida.');
     }
+    if (item.management) {
+      if (!item.schedule || item.management.revisions.length > 1000)
+        throw new RangeError('Gestão de série inválida.');
+      if (
+        item.management.endedOn !== null &&
+        (civilDate(item.management.endedOn) < account.openingOn ||
+          (item.schedule.until !== null && item.management.endedOn > item.schedule.until))
+      )
+        throw new RangeError('Término inválido.');
+      const seen = new Set<string>();
+      for (const revision of item.management.revisions) {
+        money(revision.amount.minorUnits, revision.amount.currency);
+        if (
+          !scheduledReference(scheduledId(revision.id, revision.from)) ||
+          seen.has(revision.id) ||
+          scheduledDueOn(item, revision.from, true) !== revision.from ||
+          !revision.name.trim() ||
+          revision.name.length > 120 ||
+          /\p{Cc}/u.test(revision.name) ||
+          (revision.destination !== null &&
+            (!revision.destination.trim() ||
+              revision.destination.length > 160 ||
+              /\p{Cc}/u.test(revision.destination))) ||
+          (revision.categoryId !== null &&
+            (!revision.categoryId.trim() || revision.categoryId.length > 160)) ||
+          revision.amount.minorUnits <= 0 ||
+          revision.amount.currency !== account.openingBalance.currency
+        )
+          throw new RangeError('Vigência de recorrência inválida.');
+        seen.add(revision.id);
+      }
+    }
     for (const record of item.priorHistory) {
       civilDate(record.dueOn);
       validateOrigin(record.origin);
@@ -304,20 +337,23 @@ export function validateFacts(facts: FinanceFacts): void {
     civilDate(occurrence.dueOn);
     validateOrigin(occurrence.origin);
     const scheduled = occurrence.seriesId ? series.get(occurrence.seriesId) : null;
+    const expected = scheduled?.schedule
+      ? recordedScheduledOccurrence(scheduled, occurrence.dueOn, occurrence.ruleRevisionId)
+      : null;
     if (occurrence.nature !== undefined || scheduled?.schedule) {
       if (
         occurrence.nature !== 'planned' ||
         !scheduled?.schedule ||
-        scheduledDueOn(scheduled, occurrence.dueOn) !== occurrence.dueOn ||
+        !expected ||
         occurrence.id !== scheduledId(scheduled.id, occurrence.dueOn) ||
         occurrence.origin.kind !== 'manual' ||
         occurrence.origin.sourceId !== MANUAL_SERIES_SOURCE ||
         occurrence.origin.externalId !== occurrence.id ||
-        occurrence.name !== scheduled.schedule.name ||
-        occurrence.amount?.minorUnits !== scheduled.schedule.amount.minorUnits ||
-        occurrence.amount.currency !== scheduled.schedule.amount.currency ||
-        occurrence.destination !== scheduled.destination ||
-        occurrence.categoryId !== scheduled.categoryId
+        occurrence.name !== expected.name ||
+        occurrence.amount?.minorUnits !== expected.amount!.minorUnits ||
+        occurrence.amount.currency !== expected.amount!.currency ||
+        occurrence.destination !== expected.destination ||
+        occurrence.categoryId !== expected.categoryId
       )
         throw new RangeError('Ocorrência prevista incompatível com a regra.');
     }

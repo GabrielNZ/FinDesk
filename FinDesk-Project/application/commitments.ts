@@ -11,6 +11,7 @@ export type CommitmentFilter = 'all' | 'upcoming' | 'overdue' | 'paid';
 export type CommitmentStatus = Exclude<CommitmentFilter, 'all'> | 'credit';
 export interface CommitmentRow {
   readonly planned?: boolean;
+  readonly preserved?: boolean;
   readonly id: string;
   readonly name: string;
   readonly accountId: string;
@@ -65,6 +66,10 @@ export function commitments(
         : dueOn < snapshot.asOf
           ? 'overdue'
           : 'upcoming';
+  const recordedIds = new Set(snapshot.facts.commitments?.map((item) => item.id));
+  const managedIds = new Set(
+    snapshot.facts.commitmentSeries?.filter((item) => item.management).map((item) => item.id),
+  );
   const rows: CommitmentRow[] = [
     ...(snapshot.facts.commitments ?? []),
     ...projectedCommitments(snapshot, range),
@@ -72,9 +77,15 @@ export function commitments(
     .filter((row) => accountId === ALL_ACCOUNTS || row.accountId === accountId)
     .map((row) => {
       const payment = snapshot.facts.movements.find((m) => m.id === row.paymentMovementId) ?? null;
+      const preserved =
+        row.nature === 'planned' &&
+        payment === null &&
+        recordedIds.has(row.id) &&
+        managedIds.has(row.seriesId!);
       return {
         id: `bill:${row.id}`,
-        planned: row.nature === 'planned' && payment === null,
+        planned: row.nature === 'planned' && payment === null && !preserved,
+        ...(preserved ? { preserved: true } : {}),
         name: row.name,
         accountId: row.accountId,
         dueOn: row.dueOn,

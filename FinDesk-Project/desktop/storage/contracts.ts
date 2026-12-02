@@ -10,6 +10,7 @@ import {
   parseCreateCommitmentSeries,
   parsePayableCommitmentId,
 } from '../../application/commitment-series';
+import { parseSeriesChange } from '../../application/commitment-series-management';
 import { parseCardLayout } from '../../application/card-layout';
 import type { CardLayout } from '../../shared/card-layout';
 import { parseStatementLayout } from '../../application/statement-layout';
@@ -29,6 +30,8 @@ import type {
 } from '../../shared/storage-api';
 
 const messages: Record<StorageErrorCode, string> = {
+  'series-conflict':
+    'A recorrência ou um pagamento mudou. Cancele e reabra para conferir os dados atuais.',
   'payment-conflict':
     'O compromisso ou uma despesa mudou. Cancele e abra o registro de pagamento novamente para conferir os dados atuais.',
   conflict:
@@ -170,7 +173,7 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
   try {
     const data = record(value);
     if (
-      ![1, 2, 3, 4, 5].includes(data['formatVersion'] as number) ||
+      ![1, 2, 3, 4, 5, 6].includes(data['formatVersion'] as number) ||
       data['seedId'] !== 'demo-financas-v1' ||
       ![1, 2, 3, 4, 5, 6].includes(data['seedVersion'] as number) ||
       data['timezone'] !== 'America/Sao_Paulo'
@@ -190,9 +193,9 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
       'subscriptions',
       'coverage',
     ];
-    if ([2, 3, 4, 5].includes(data['formatVersion'] as number)) names.push('cardRefunds');
-    if ([3, 4, 5].includes(data['formatVersion'] as number)) names.push('commitments');
-    if ([4, 5].includes(data['formatVersion'] as number)) names.push('commitmentSeries');
+    if ([2, 3, 4, 5, 6].includes(data['formatVersion'] as number)) names.push('cardRefunds');
+    if ([3, 4, 5, 6].includes(data['formatVersion'] as number)) names.push('commitments');
+    if ([4, 5, 6].includes(data['formatVersion'] as number)) names.push('commitmentSeries');
     if (Object.keys(facts).sort().join(',') !== names.sort().join(','))
       throw new StorageFailure('corrupt');
     for (const name of names) if (!Array.isArray(facts[name])) throw new StorageFailure('corrupt');
@@ -218,6 +221,8 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
 }
 
 export type StorageOperation =
+  | 'read-commitment-series'
+  | 'change-commitment-series'
   | 'create-commitment-series'
   | 'create-commitment'
   | 'read-commitment-edit'
@@ -351,6 +356,13 @@ export function parseCommitmentSeriesRequest(value: unknown) {
     throw new StorageFailure('invalid-request');
   }
 }
+export function parseSeriesChangeRequest(value: unknown) {
+  try {
+    return parseSeriesChange(value);
+  } catch {
+    throw new StorageFailure('invalid-request');
+  }
+}
 export function parseCommitmentPaymentRead(value: unknown) {
   try {
     return parsePayableCommitmentId(value);
@@ -430,6 +442,8 @@ export function validateRequest(value: unknown): WorkerRequest {
     !Number.isSafeInteger(data['id']) ||
     (data['id'] as number) < 1 ||
     ![
+      'read-commitment-series',
+      'change-commitment-series',
       'create-commitment',
       'create-commitment-series',
       'read-commitment-edit',
@@ -475,7 +489,10 @@ export function validateRequest(value: unknown): WorkerRequest {
     Object.keys(data).some((key) => !['id', 'operation', 'payload'].includes(key))
   )
     throw new StorageFailure('invalid-request');
-  if (data['operation'] === 'create-commitment-series')
+  if (data['operation'] === 'read-commitment-series') parseCommitmentEditRead(data['payload']);
+  else if (data['operation'] === 'change-commitment-series')
+    parseSeriesChangeRequest(data['payload']);
+  else if (data['operation'] === 'create-commitment-series')
     parseCommitmentSeriesRequest(data['payload']);
   else if (data['operation'] === 'create-commitment') parseCommitmentRequest(data['payload']);
   else if (data['operation'] === 'read-commitment-edit') parseCommitmentEditRead(data['payload']);

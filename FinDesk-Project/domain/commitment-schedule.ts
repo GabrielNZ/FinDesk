@@ -12,7 +12,11 @@ export function scheduledReference(id: string): { seriesId: string; on: CivilDat
     );
   return match ? { seriesId: match[1]!, on: civilDate(match[2]!) } : null;
 }
-export function scheduledDueOn(series: CommitmentSeries, month: CivilDate): CivilDate | null {
+export function scheduledDueOn(
+  series: CommitmentSeries,
+  month: CivilDate,
+  recorded = false,
+): CivilDate | null {
   const rule = series.schedule;
   if (!rule || series.origin.kind !== 'manual' || series.origin.sourceId !== MANUAL_SERIES_SOURCE)
     return null;
@@ -20,24 +24,63 @@ export function scheduledDueOn(series: CommitmentSeries, month: CivilDate): Civi
   civilDate(rule.firstOn);
   if (series.frequency === 'annual' && month.slice(5, 7) !== rule.firstOn.slice(5, 7)) return null;
   const on = monthlyCivilDate(month, Number(rule.firstOn.slice(8, 10)));
-  return on >= rule.firstOn && (rule.until === null || on <= rule.until) ? on : null;
+  return on >= rule.firstOn &&
+    (rule.until === null || on <= rule.until) &&
+    (recorded || !series.management?.endedOn || on <= series.management.endedOn)
+    ? on
+    : null;
 }
-export function scheduledOccurrence(series: CommitmentSeries, on: CivilDate): CommitmentOccurrence {
-  if (scheduledDueOn(series, on) !== on) throw new Error('Vencimento fora da regra da série.');
+export function recordedScheduledOccurrence(
+  series: CommitmentSeries,
+  on: CivilDate,
+  revisionId?: string,
+): CommitmentOccurrence {
+  if (scheduledDueOn(series, on, true) !== on)
+    throw new Error('Vencimento fora da regra da série.');
+  const revision = revisionId
+    ? series.management?.revisions.find((item) => item.id === revisionId)
+    : null;
+  if (revisionId && (!revision || revision.from > on))
+    throw new Error('Regra do vencimento inválida.');
   const id = scheduledId(series.id, on);
   return {
     id,
     nature: 'planned',
+    ...(revision ? { ruleRevisionId: revision.id } : {}),
     seriesId: series.id,
-    name: series.schedule!.name,
+    name: revision ? revision.name : series.schedule!.name,
     accountId: series.accountId,
     dueOn: on,
-    amount: series.schedule!.amount,
-    destination: series.destination,
-    categoryId: series.categoryId,
+    amount: revision ? revision.amount : series.schedule!.amount,
+    destination: revision ? revision.destination : series.destination,
+    categoryId: revision ? revision.categoryId : series.categoryId,
     paymentMovementId: null,
     origin: { kind: 'manual', sourceId: MANUAL_SERIES_SOURCE, externalId: id },
   };
+}
+export function scheduledOccurrence(series: CommitmentSeries, on: CivilDate): CommitmentOccurrence {
+  if (scheduledDueOn(series, on) !== on) throw new Error('Vencimento fora da regra da série.');
+  const revision = [...(series.management?.revisions ?? [])]
+    .reverse()
+    .find((item) => item.from <= on);
+  return recordedScheduledOccurrence(series, on, revision?.id);
+}
+export function nextScheduledOn(series: CommitmentSeries, from: CivilDate): CivilDate | null {
+  if (!series.schedule) return null;
+  civilDate(from);
+  const start = from > series.schedule.firstOn ? from : series.schedule.firstOn;
+  const base = Number(start.slice(0, 4)) * 12 + Number(start.slice(5, 7)) - 1;
+  for (let step = 0; step <= 12; step++) {
+    const month = base + step,
+      year = Math.floor(month / 12);
+    if (year > 9999) return null;
+    const on = scheduledDueOn(
+      series,
+      civilDate(`${String(year).padStart(4, '0')}-${String((month % 12) + 1).padStart(2, '0')}-01`),
+    );
+    if (on && on >= from) return on;
+  }
+  return null;
 }
 export function scheduledOccurrences(
   series: CommitmentSeries,

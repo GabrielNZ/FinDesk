@@ -255,36 +255,67 @@ const seriesBase = {
   origin,
   priorHistory: history,
 };
+const plannedFields = {
+  ...occurrenceFields,
+  nature: oneOf('planned'),
+  seriesId: text,
+  destination: nullable(text),
+  categoryId: nullable(text),
+};
+const recurringOccurrence: Rule = (value) =>
+  shape({ ...occurrenceFields, seriesId: nullable(text) })(value) ||
+  shape({
+    ...occurrenceFields,
+    seriesId: nullable(text),
+    destination: nullable(text),
+    categoryId: nullable(text),
+  })(value) ||
+  shape(plannedFields)(value);
+const scheduledSeriesFields = {
+  ...seriesBase,
+  destination: nullable(text),
+  schedule: shape({ name: text, firstOn: text, until: nullable(text), amount: money }),
+};
+const recurringSeries: Rule = (value) =>
+  shape(seriesBase)(value) || shape(scheduledSeriesFields)(value);
 const recurringSnapshot = shape({
   ...snapshotFields,
   formatVersion: oneOf(5),
   seedVersion: oneOf(6),
   facts: shape({
     ...refundFields,
+    commitments: list(recurringOccurrence),
+    commitmentSeries: list(recurringSeries),
+  }),
+});
+const managedSnapshot = shape({
+  ...snapshotFields,
+  formatVersion: oneOf(6),
+  seedVersion: oneOf(6),
+  facts: shape({
+    ...refundFields,
     commitments: list(
       (value) =>
-        shape({ ...occurrenceFields, seriesId: nullable(text) })(value) ||
-        shape({
-          ...occurrenceFields,
-          seriesId: nullable(text),
-          destination: nullable(text),
-          categoryId: nullable(text),
-        })(value) ||
-        shape({
-          ...occurrenceFields,
-          nature: oneOf('planned'),
-          seriesId: text,
-          destination: nullable(text),
-          categoryId: nullable(text),
-        })(value),
+        recurringOccurrence(value) || shape({ ...plannedFields, ruleRevisionId: text })(value),
     ),
     commitmentSeries: list(
       (value) =>
-        shape(seriesBase)(value) ||
+        recurringSeries(value) ||
         shape({
-          ...seriesBase,
-          destination: nullable(text),
-          schedule: shape({ name: text, firstOn: text, until: nullable(text), amount: money }),
+          ...scheduledSeriesFields,
+          management: shape({
+            endedOn: nullable(text),
+            revisions: list(
+              shape({
+                id: text,
+                from: text,
+                name: text,
+                amount: money,
+                destination: nullable(text),
+                categoryId: nullable(text),
+              }),
+            ),
+          }),
         })(value),
     ),
   }),
@@ -294,4 +325,5 @@ export const snapshotShape: Rule = (value) =>
   refundSnapshot(value) ||
   commitmentSnapshot(value) ||
   currentSnapshot(value) ||
-  recurringSnapshot(value);
+  recurringSnapshot(value) ||
+  managedSnapshot(value);

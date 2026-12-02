@@ -5,7 +5,23 @@
 .commitment-information {
   padding: 18px 24px;
 }
+.commitment-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.commitment-heading > h3 {
+  order: -1;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.commitment-heading + .commitment-value {
+  margin-top: 8px;
+}
 header {
+  flex: 0 0 auto;
+  margin-left: auto;
   display: flex;
   justify-content: flex-end;
   align-items: center;
@@ -21,6 +37,30 @@ header {
 }
 .edit-commitment:hover {
   color: var(--fd-accent);
+}
+.panel-focus {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--fd-border);
+  border-radius: 5px;
+  color: var(--fd-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.panel-focus i {
+  font-size: 12px;
+}
+.panel-focus:hover {
+  color: var(--fd-text);
+  background: #a9c8b510;
+}
+.panel-focus:focus-visible {
+  outline: 2px solid var(--fd-accent);
+  outline-offset: 2px;
 }
 .register-payment {
   margin: 12px 0 0;
@@ -65,9 +105,6 @@ h3 {
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   overflow-wrap: anywhere;
-}
-.commitment-information header + .commitment-value {
-  margin-top: 12px;
 }
 .value-note {
   color: var(--fd-muted);
@@ -162,7 +199,7 @@ dd {
 }
 .value-comparison {
   display: flex !important;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 6px;
 }
