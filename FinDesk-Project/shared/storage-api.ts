@@ -6,8 +6,10 @@ import type {
   CommitmentEditDraft,
   EditCommitment,
   CommitmentPaymentDraft,
-  CommitmentPaid,
+  CommitmentPaymentResult,
   RegisterCommitmentPayment,
+  CommitmentPaymentCorrectionDraft,
+  CorrectCommitmentPayment,
 } from './commitments';
 import type { FinanceFacts } from '../domain/finance-facts';
 import type { CardLayout } from './card-layout';
@@ -68,7 +70,7 @@ export type StorageResult<T> =
 
 export interface StorageInfo {
   readonly environment: 'demo';
-  readonly schemaVersion: 8;
+  readonly schemaVersion: 9;
 }
 
 export interface StorageApi {
@@ -76,9 +78,15 @@ export interface StorageApi {
   getCommitmentEdit(id: string): Promise<StorageResult<CommitmentEditDraft>>;
   editCommitment(value: EditCommitment): Promise<StorageResult<CommitmentCreated>>;
   getCommitmentPayment(id: string): Promise<StorageResult<CommitmentPaymentDraft>>;
+  getCommitmentPaymentCorrection(
+    id: string,
+  ): Promise<StorageResult<CommitmentPaymentCorrectionDraft>>;
+  correctCommitmentPayment(
+    value: CorrectCommitmentPayment,
+  ): Promise<StorageResult<CommitmentPaymentResult>>;
   registerCommitmentPayment(
     value: RegisterCommitmentPayment,
-  ): Promise<StorageResult<CommitmentPaid>>;
+  ): Promise<StorageResult<CommitmentPaymentResult>>;
   getCommitmentCardsLayout(): Promise<StorageResult<CardLayout | null>>;
   saveCommitmentCardsLayout(value: CardLayout): Promise<StorageResult<CardLayout>>;
   getCommitmentPreferences(): Promise<StorageResult<CommitmentPreferences>>;
@@ -122,6 +130,8 @@ export const STORAGE_CHANNELS = {
   editCommitment: 'findesk:commitment-edit',
   getCommitmentPayment: 'findesk:commitment-payment-read',
   registerCommitmentPayment: 'findesk:commitment-payment-register',
+  getCommitmentPaymentCorrection: 'findesk:commitment-payment-correction-read',
+  correctCommitmentPayment: 'findesk:commitment-payment-correct',
   readCommitmentCardsLayout: 'findesk:commitment-cards-layout-read',
   saveCommitmentCardsLayout: 'findesk:commitment-cards-layout-save',
   readCommitmentPreferences: 'findesk:commitment-preferences-read',

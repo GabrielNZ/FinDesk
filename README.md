@@ -8,6 +8,8 @@ Compromissos apresenta calendário e card de detalhes, com cadastro avulso pelo 
 
 Registrar pagamento, no detalhe de um avulso manual do FinDesk, permite vincular uma despesa do extrato ou registrar uma saída integral. Vincular mantém o saldo; a nova saída é contabilizada uma vez. O calendário mantém o vencimento e o detalhe mostra a data efetiva. O fluxo registra dados locais da demonstração. Limites em [Pagamento de compromisso](docs/financas/PAGAMENTO_COMPROMISSO.md).
 
+Corrigir vínculo, no detalhe pago, troca a despesa associada ou remove a associação com confirmação, preservando saldo e gastos. A despesa permanece no extrato e pode ser excluída separadamente quando necessário. Ver [Correção do vínculo de pagamento](docs/financas/CORRECAO_PAGAMENTO_COMPROMISSO.md).
+
 ## Instalar e executar
 
 O código e as ferramentas da aplicação ficam em `FinDesk-Project/`. A documentação e o contexto permanecem fora dela:

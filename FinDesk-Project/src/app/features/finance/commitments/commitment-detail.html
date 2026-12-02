@@ -31,6 +31,15 @@
     @if (value.occurrence?.origin?.sourceId === 'findesk-manual-commitment' && value.payment) {
       <p class="value-note payment-date">Pago em {{ date(value.payment.on) }}</p>
     }
+    @if (correctable(); as id) {
+      <button
+        type="button"
+        class="register-payment correct-payment"
+        (click)="correctionRequested.emit(id)"
+      >
+        <i class="pi pi-pencil" aria-hidden="true"></i> Corrigir vínculo
+      </button>
+    }
     @if (historicalSeries()) {
       <p class="value-note">Registro histórico · {{ date(value.dueOn) }}</p>
     }

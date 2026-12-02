@@ -1,8 +1,17 @@
 # Estado do FinDesk
 
-Atualizado em **01/12/2026** (America/Sao_Paulo).
+Atualizado em **02/12/2026** (America/Sao_Paulo).
 
 ## Situação atual
+
+- **F10e — Correção do vínculo de pagamento, aprovada em 02/12/2026:** Gabriel respondeu “Aprovado, vai para o proximo”, aprovando D191–D192 e autorizando commit/push e levantamento da F10f. Código apresentado/arquivos conferidos; validações abaixo reutilizadas sem nova alteração de código nem repetição de suítes. Política mantida: push de cada entrega aprovada para `origin/master` em https://github.com/GabrielNZ/FinDesk.git.
+- **F10f — Cadastro de compromisso recorrente, autorizada para levantamento:** pesquisar limitações da série existente e apresentar escolhas de frequência, valores, agenda e composição antes da implementação dependente. Nenhuma metodologia nova confirmada pela continuidade; nenhum código F10f neste commit F10e.
+
+### Histórico da F10e (aprovação posterior registrada acima)
+
+- **F10e — Correção do vínculo de pagamento, pronta para revisão em 01/12/2026:** D191–D192 confirmadas antes do código: preservar despesa e oferecer troca direta/remoção confirmada no painel direito. Saldo/gastos e vencimento/origem preservados; Pago/data/categoria derivam da saída escolhida, remoção devolve A vencer/Vencido e libera a despesa. Filtros/layout/altura natural, teclado e consulta temporária preservados. Migração demo 9 preserva/valida recibos e permite novo pagamento/reutilização de despesa liberada; tokens por histórico detectam A→B→A e pagar→remover. Repetições retornam estado atual sem refazer vínculos, inclusive após exclusão separada de despesa antiga. Preferências 3 e agregado 4/seed 6 intactos. `npm run check` passou com **266 testes Node**, incluindo nove novos, além de tipos/lint/formatação. Build web e **10 fluxos Electron** de Compromissos/armazenamento passaram nas rodadas pertinentes; após corrigir o foco da confirmação apontado na rodada inicial, lint/build e ambos os fluxos F10e passaram novamente. Capturas ampla/estreita e confirmação inspecionadas. Todos os testes/falhas em perfis temporários. Reinício do PC: código/decisões salvos conferidos antes de retomar interface e validação. Pedido de acelerar atendido com verificação focada. Limites/resultado em `docs/financas/CORRECAO_PAGAMENTO_COMPROMISSO.md`. Entrega aguarda aprovação: sem commit/push da F10e.
+- **Próxima proposta, após aprovação da F10e:** **F10f — Cadastro de compromisso recorrente**, com levantamento de frequência, vencimentos e geração futura antes de implementar; sem metodologia nova presumida. Faturas, importados e pagamentos parciais/divergentes permanecem em entregas próprias.
+- **Aplicativo reaberto após o reinício em 01/12/2026:** runtime F10e, launcher 2808 e janela 13276 “Visão geral · FinDesk”, porta 4200 e logs conferidos. Somente abertura normal/migração no perfil habitual; testes e falhas ficaram em perfis temporários.
 
 - **F10d — Marcar compromisso como pago, aprovada em 01/12/2026:** Gabriel respondeu “Aprovado” à entrega D189–D190, autorizando commit local e push para `origin/master` pela política vigente. Código apresentado e arquivos conferidos, com 257 testes Node, tipos/lint/formatação, build web e 14 fluxos Electron já validados; evidências reutilizadas, sem alterações de código nem repetição de suítes para registrar aprovação. Próxima pequena entrega permanece proposta: **F10e — Correção do vínculo de pagamento**, sem implementação ou decisões novas presumidas a partir desta aprovação.
 

@@ -666,6 +666,197 @@ test('F10d: escolhe despesa explicitamente, recusa conflito, remove pendência e
   }
 });
 
+async function correctionScenario(page: Page) {
+  const setup = await page.evaluate(async () => {
+    const make = async (description: string, on: CivilDate, categoryId: string | null) => {
+      const result = await window.finDesk!.storage.createExpense({
+        requestId: crypto.randomUUID(),
+        accountId: 'demo-a',
+        amountMinor: 15000,
+        on,
+        description,
+        merchant: { mode: 'none' },
+        classification: { mode: 'manual', categoryId },
+      });
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value;
+    };
+    const a = await make('Saída original', '2026-10-21' as CivilDate, 'casa'),
+      b = await make('Outra saída compatível', '2026-10-23' as CivilDate, null);
+    const bill = await window.finDesk!.storage.createCommitment({
+      requestId: crypto.randomUUID(),
+      accountId: 'demo-a',
+      name: 'Correção fictícia',
+      amountMinor: 15000,
+      dueOn: '2026-10-20' as CivilDate,
+      categoryId: 'casa',
+      destination: null,
+    });
+    if (!bill.ok) throw new Error(bill.error.message);
+    const draft = await window.finDesk!.storage.getCommitmentPayment(bill.value.commitmentId);
+    if (!draft.ok) throw new Error(draft.error.message);
+    const registration = {
+      requestId: crypto.randomUUID(),
+      commitmentId: bill.value.commitmentId,
+      expectedToken: draft.value.token,
+      payment: { mode: 'existing' as const, movementId: a.movementId },
+    };
+    const paid = await window.finDesk!.storage.registerCommitmentPayment(registration);
+    if (!paid.ok) throw new Error(paid.error.message);
+    return { a, b, registration, before: paid.value.snapshot };
+  });
+  await page.reload();
+  await page.locator('fd-commitment-page [data-calendar-date="2026-10-20"]').click();
+  return setup;
+}
+
+test('F10e: troca direta preserva caixa, erro mantém escolha, card adapta e vínculo reabre corrigido', async () => {
+  test.setTimeout(120_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const initial = await launch(profile);
+    app = initial.app;
+    const page = initial.page,
+      parent = page.locator('fd-commitment-page'),
+      info = parent.locator('fd-commitment-detail');
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const setup = await correctionScenario(page);
+    await info.getByRole('button', { name: 'Corrigir vínculo', exact: true }).click();
+    const form = parent.locator('fd-commitment-payment-correction-form');
+    await expect(form.locator('h2')).toBeFocused();
+    await expect(form.locator('.current-payment')).toContainText('Saída original');
+    await expect(form.getByRole('button', { name: 'Salvar troca', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(info.getByRole('button', { name: 'Corrigir vínculo', exact: true })).toBeFocused();
+    await info.getByRole('button', { name: 'Corrigir vínculo', exact: true }).click();
+    await form.getByRole('radio', { name: /Outra saída compatível/ }).check();
+    const panel = parent.locator('[data-card-id="commitment-agenda"]');
+    await panel.screenshot({ path: 'test-results/f10e-correction-wide.png' });
+    const db = new DatabaseSync(join(profile, 'storage', 'demo.sqlite'));
+    try {
+      db.exec(
+        "CREATE TRIGGER fail_correction_ui BEFORE INSERT ON commitment_payment_changes BEGIN SELECT RAISE(ABORT,'falha simulada'); END",
+      );
+      await form.getByRole('button', { name: 'Salvar troca', exact: true }).click();
+      await expect(form.getByRole('alert')).toBeVisible();
+      await expect(form.getByRole('radio', { name: /Outra saída compatível/ })).toBeChecked();
+      db.exec('DROP TRIGGER fail_correction_ui');
+    } finally {
+      db.close();
+    }
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 950));
+    await expect
+      .poll(() =>
+        form.evaluate((element) => {
+          const form = element.getBoundingClientRect(),
+            card = element.closest('.card-shell')!.getBoundingClientRect();
+          return form.bottom <= card.bottom + 1 && form.right <= card.right + 1;
+        }),
+      )
+      .toBe(true);
+    await panel.screenshot({ path: 'test-results/f10e-correction-narrow.png' });
+    await form.getByRole('button', { name: 'Salvar troca', exact: true }).click();
+    await expect(info.locator('.status')).toHaveText('Pago');
+    await expect(info.locator('.payment-date')).toHaveText('Pago em 23/10/2026');
+    await expect(info).toContainText('Sem categoria');
+    const replay = await page.evaluate(
+      (input) => window.finDesk!.storage.registerCommitmentPayment(input),
+      setup.registration,
+    );
+    expect(
+      replay.ok && replay.value.replayed && replay.value.movementId === setup.b.movementId,
+    ).toBe(true);
+    const after = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(after.ok && JSON.stringify(after.value.facts.movements)).toBe(
+      JSON.stringify(setup.before.facts.movements),
+    );
+    expect(errors).toEqual([]);
+    await app.close();
+    app = undefined;
+    const reopened = await launch(profile);
+    app = reopened.app;
+    await reopened.page.locator('[data-calendar-date="2026-10-20"]').click();
+    await expect(reopened.page.locator('fd-commitment-detail .payment-date')).toHaveText(
+      'Pago em 23/10/2026',
+    );
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F10e: confirmação cancela sem gravar, remoção conserva filtro e libera despesa no extrato', async () => {
+  test.setTimeout(120_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const initial = await launch(profile);
+    app = initial.app;
+    const page = initial.page,
+      parent = page.locator('fd-commitment-page'),
+      info = parent.locator('fd-commitment-detail');
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const setup = await correctionScenario(page);
+    await parent.getByRole('button', { name: 'Pagos', exact: true }).click();
+    await info.getByRole('button', { name: 'Corrigir vínculo', exact: true }).click();
+    const form = parent.locator('fd-commitment-payment-correction-form');
+    await form.getByRole('button', { name: 'Remover vínculo', exact: true }).click();
+    await expect(form.getByRole('group', { name: 'Confirmar remoção do vínculo' })).toContainText(
+      'A despesa permanece no extrato',
+    );
+    await page.keyboard.press('Escape');
+    await expect(info.locator('.status')).toHaveText('Pago');
+    await info.getByRole('button', { name: 'Corrigir vínculo', exact: true }).click();
+    await form.getByRole('button', { name: 'Remover vínculo', exact: true }).click();
+    await parent
+      .locator('[data-card-id="commitment-agenda"]')
+      .screenshot({ path: 'test-results/f10e-unlink-confirmation.png' });
+    await form.getByRole('button', { name: 'Confirmar remoção', exact: true }).click();
+    await expect(parent.locator('.save-notice')).toContainText(
+      'Vínculo removido. A despesa foi preservada.',
+    );
+    await expect(parent.getByRole('button', { name: 'Pagos', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await parent.getByRole('button', { name: 'Ver compromisso', exact: true }).click();
+    await expect(info.locator('.status')).toHaveText('Vencido');
+    await expect(info.locator('.payment-date')).toHaveCount(0);
+    await expect(
+      info.getByRole('button', { name: 'Registrar pagamento', exact: true }),
+    ).toBeVisible();
+    const replay = await page.evaluate(
+      (input) => window.finDesk!.storage.registerCommitmentPayment(input),
+      setup.registration,
+    );
+    expect(replay.ok && replay.value.replayed && replay.value.movementId === null).toBe(true);
+    const after = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(after.ok && JSON.stringify(after.value.facts.movements)).toBe(
+      JSON.stringify(setup.before.facts.movements),
+    );
+    await parent.getByRole('button', { name: 'Voltar ao período', exact: true }).click();
+    await expect(parent.getByRole('button', { name: 'Pagos', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('link', { name: 'Movimentações', exact: true }).click();
+    const row = page.locator(`[data-movement-id="${setup.a.movementId}"]`).first();
+    await expect(row.getByRole('button', { name: 'Excluir despesa', exact: true })).toBeEnabled();
+    await row.getByRole('button', { name: 'Editar despesa', exact: true }).click();
+    await expect(page.locator('fd-expense-panel #expense-value')).not.toHaveAttribute(
+      'readonly',
+      '',
+    );
+    expect(errors).toEqual([]);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
 test('D183: um compromisso por vez, setas/teclado, reorganização, persistência e erro recuperável', async () => {
   test.setTimeout(120_000);
   const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));

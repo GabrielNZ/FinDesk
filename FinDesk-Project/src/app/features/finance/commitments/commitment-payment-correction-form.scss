@@ -1,0 +1,31 @@
+.current-payment,
+.unlink-confirmation {
+  padding: 12px;
+  border: 1px solid var(--fd-border);
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+.current-payment > strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.current-payment > b {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.unlink-button {
+  color: #d6b385;
+}
+.unlink-confirmation {
+  border-color: #d6b38566;
+}
+.unlink-confirmation .form-actions {
+  margin-top: 2px;
+}

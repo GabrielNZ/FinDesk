@@ -12,7 +12,9 @@
         type="button"
         class="add-commitment"
         (click)="add()"
-        [disabled]="showForm() || editLoading() || paymentDraft() !== null"
+        [disabled]="
+          showForm() || editLoading() || paymentDraft() !== null || correctionDraft() !== null
+        "
       >
         <i class="pi pi-plus" aria-hidden="true"></i> Adicionar compromisso
       </button>
@@ -74,15 +76,7 @@
     }
     @if (saveNotice(); as notice) {
       <div class="save-notice" role="status">
-        {{
-          notice.paid
-            ? notice.outside
-              ? 'Pagamento registrado. Compromisso fora da consulta atual.'
-              : 'Pagamento registrado.'
-            : notice.outside
-              ? 'Compromisso salvo fora da consulta atual.'
-              : 'Compromisso salvo.'
-        }}
+        {{ noticeText(notice) }}
         @if (notice.outside) {
           <button type="button" (click)="openSaved(notice.id)">Ver compromisso</button>
         }
@@ -101,7 +95,13 @@
       <fd-card-board [content]="content" [displayOnly]="only()" />
       <ng-template #content let-id>
         @if (id === 'commitment-agenda') {
-          @if (paymentDraft(); as payment) {
+          @if (correctionDraft(); as correction) {
+            <fd-commitment-payment-correction-form
+              [draft]="correction"
+              (closed)="closeForm()"
+              (changed)="corrected($event)"
+            />
+          } @else if (paymentDraft(); as payment) {
             <fd-commitment-payment-form
               [draft]="payment"
               (closed)="closeForm()"
@@ -158,6 +158,7 @@
                 (historyRequested)="openHistory($event)"
                 (editRequested)="edit($event)"
                 (paymentRequested)="pay($event)"
+                (correctionRequested)="correct($event)"
                 [snapshot]="context.snapshot()!"
                 [currency]="context.currencyMode()"
                 [emptyMessage]="

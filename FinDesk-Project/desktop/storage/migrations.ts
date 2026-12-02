@@ -3,6 +3,7 @@ import { initialCategories, parseCategoryState } from '../../application/categor
 import { initialCategoryRules } from '../../application/category-rules';
 import { createDemoScenario } from '../../fixtures/financas/demo';
 import { initialMerchants } from '../../application/expenses';
+import { parseCommitmentPayment } from '../../application/commitment-payment';
 import {
   parseStoredJson,
   StorageFailure,
@@ -100,6 +101,37 @@ export const DEMO_MIGRATIONS: readonly Migration[] = [
   {
     version: 8,
     sql: `CREATE TABLE commitment_payments (request_id TEXT PRIMARY KEY, commitment_id TEXT NOT NULL UNIQUE, movement_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;`,
+  },
+  {
+    version: 9,
+    sql: `ALTER TABLE commitment_payments RENAME TO commitment_payments_v8;
+      CREATE TABLE commitment_payments (request_id TEXT PRIMARY KEY, commitment_id TEXT NOT NULL, movement_id TEXT NOT NULL, payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;
+      INSERT INTO commitment_payments SELECT * FROM commitment_payments_v8;
+      DROP TABLE commitment_payments_v8;
+      CREATE INDEX commitment_payments_commitment ON commitment_payments(commitment_id);
+      CREATE INDEX commitment_payments_movement ON commitment_payments(movement_id);
+      CREATE TABLE commitment_payment_changes (request_id TEXT PRIMARY KEY, commitment_id TEXT NOT NULL, previous_movement_id TEXT NOT NULL, next_movement_id TEXT, payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;
+      CREATE INDEX commitment_payment_changes_commitment ON commitment_payment_changes(commitment_id);
+      CREATE INDEX commitment_payment_changes_previous ON commitment_payment_changes(previous_movement_id);
+      CREATE INDEX commitment_payment_changes_next ON commitment_payment_changes(next_movement_id);`,
+    apply(database) {
+      for (const row of database.prepare('SELECT * FROM commitment_payments').all()) {
+        try {
+          const input = parseCommitmentPayment(parseStoredJson(row['payload']));
+          if (
+            input.requestId !== row['request_id'] ||
+            input.commitmentId !== row['commitment_id'] ||
+            typeof row['movement_id'] !== 'string' ||
+            !row['movement_id'].trim() ||
+            row['movement_id'].length > 160 ||
+            (input.payment.mode === 'existing' && input.payment.movementId !== row['movement_id'])
+          )
+            throw new Error();
+        } catch {
+          throw new StorageFailure('corrupt');
+        }
+      }
+    },
   },
 ];
 export const PREFERENCE_MIGRATIONS: readonly Migration[] = [

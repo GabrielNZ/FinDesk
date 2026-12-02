@@ -17,6 +17,7 @@ import { CARD_LAYOUT_AREA, CardLayoutState } from '../cards/card-layout.service'
 import { CommitmentDetail } from './commitment-detail';
 import { CommitmentForm } from './commitment-form';
 import { CommitmentPaymentForm } from './commitment-payment-form';
+import { CommitmentPaymentCorrectionForm } from './commitment-payment-correction-form';
 import { CategoryStore } from '../statement/category-store.service';
 import { commitmentPeriod } from '../../../../../application/commitment-period';
 import {
@@ -47,10 +48,19 @@ import type {
   CommitmentPreferences,
   CommitmentEditDraft,
   CommitmentPaymentDraft,
+  CommitmentPaymentCorrectionDraft,
 } from '../../../../../shared/commitments';
+type CommitmentNoticeKind = 'saved' | 'paid' | 'corrected' | 'unlinked' | 'replayed';
 @Component({
   selector: 'fd-commitment-page',
-  imports: [CardBoard, CardLayoutAction, CommitmentDetail, CommitmentForm, CommitmentPaymentForm],
+  imports: [
+    CardBoard,
+    CardLayoutAction,
+    CommitmentDetail,
+    CommitmentForm,
+    CommitmentPaymentForm,
+    CommitmentPaymentCorrectionForm,
+  ],
   providers: [CardLayoutState, { provide: CARD_LAYOUT_AREA, useValue: 'finance-commitments' }],
   templateUrl: './commitment-page.html',
   styleUrl: './commitment-page.scss',
@@ -84,6 +94,7 @@ export class CommitmentPage {
   readonly showForm = signal(false);
   readonly editDraft = signal<CommitmentEditDraft | null>(null);
   readonly paymentDraft = signal<CommitmentPaymentDraft | null>(null);
+  readonly correctionDraft = signal<CommitmentPaymentCorrectionDraft | null>(null);
   readonly loadingLabel = signal('Abrindo edição…');
   readonly editLoading = signal(false);
   readonly editError = signal<string | null>(null);
@@ -95,7 +106,9 @@ export class CommitmentPage {
     month: CivilDate | null;
     reveal: { id: string; dueOn: CivilDate; returnMonth: CivilDate } | null;
   } | null = null;
-  readonly saveNotice = signal<{ id: string; outside: boolean; paid: boolean } | null>(null);
+  readonly saveNotice = signal<{ id: string; outside: boolean; kind: CommitmentNoticeKind } | null>(
+    null,
+  );
   readonly revealTarget = signal<{ id: string; dueOn: CivilDate; returnMonth: CivilDate } | null>(
     null,
   );
@@ -285,7 +298,11 @@ export class CommitmentPage {
       ].find((date) => this.cells().some((cell) => cell.on === date && cell.enabled)) ?? null,
   );
   readonly only = computed(() =>
-    this.historyTarget() || this.revealTarget() || this.showForm() || this.paymentDraft()
+    this.historyTarget() ||
+    this.revealTarget() ||
+    this.showForm() ||
+    this.paymentDraft() ||
+    this.correctionDraft()
       ? null
       : this.preferences().view === 'list'
         ? ('commitment-agenda' as const)
@@ -492,7 +509,8 @@ export class CommitmentPage {
     this.saveNotice.set(null);
   }
   async edit(id: string) {
-    if (this.editLoading() || this.showForm() || this.paymentDraft()) return;
+    if (this.editLoading() || this.showForm() || this.paymentDraft() || this.correctionDraft())
+      return;
     this.loadingLabel.set('Abrindo edição…');
     this.editLoading.set(true);
     this.editError.set(null);
@@ -522,7 +540,8 @@ export class CommitmentPage {
     }
   }
   async pay(id: string) {
-    if (this.editLoading() || this.showForm() || this.paymentDraft()) return;
+    if (this.editLoading() || this.showForm() || this.paymentDraft() || this.correctionDraft())
+      return;
     this.loadingLabel.set('Abrindo pagamento…');
     this.editLoading.set(true);
     this.editError.set(null);
@@ -553,12 +572,70 @@ export class CommitmentPage {
       this.editLoading.set(false);
     }
   }
-  paid(id: string) {
+  async correct(id: string) {
+    if (this.editLoading() || this.showForm() || this.paymentDraft() || this.correctionDraft())
+      return;
+    this.loadingLabel.set('Carregando vínculo…');
+    this.editLoading.set(true);
+    this.editError.set(null);
+    const key = this.lastContextKey;
+    try {
+      const result = await window.finDesk!.storage.getCommitmentPaymentCorrection(id);
+      if (!result.ok) {
+        const latest = await window.finDesk!.storage.getDemo();
+        if (latest.ok) this.context.snapshot.set(latest.value);
+        throw new Error(result.error.message);
+      }
+      if (key !== this.lastContextKey || this.selected()?.occurrence?.id !== id) return;
+      this.editReturn = {
+        key,
+        day: this.day(),
+        pendingId: this.pendingId(),
+        itemIndex: this.itemIndex(),
+        month: this.month(),
+        reveal: this.revealTarget(),
+      };
+      this.context.snapshot.set(result.value.snapshot);
+      this.catalogue.value.set(result.value.categories);
+      this.catalogue.rules.set(result.value.rules);
+      this.catalogue.merchants.set(result.value.merchants);
+      this.correctionDraft.set(result.value);
+      this.saveNotice.set(null);
+    } catch (cause) {
+      this.editError.set(
+        cause instanceof Error ? cause.message : 'Não foi possível carregar o vínculo.',
+      );
+    } finally {
+      this.editLoading.set(false);
+    }
+  }
+  corrected(event: { id: string; mode: 'replace' | 'unlink'; replayed: boolean }) {
+    this.correctionDraft.set(null);
+    if (this.revealTarget()) this.returnPeriod();
+    this.created(
+      event.id,
+      event.replayed ? 'replayed' : event.mode === 'unlink' ? 'unlinked' : 'corrected',
+    );
+  }
+  paid(event: { id: string; replayed: boolean }) {
     this.paymentDraft.set(null);
     if (this.revealTarget()) this.returnPeriod();
-    this.created(id, true);
+    this.created(event.id, event.replayed ? 'replayed' : 'paid');
   }
-  created(id: string, paid = false) {
+  noticeText(notice: { outside: boolean; kind: CommitmentNoticeKind }) {
+    const texts = {
+      saved: 'Compromisso salvo.',
+      paid: 'Pagamento registrado.',
+      corrected: 'Vínculo corrigido.',
+      unlinked: 'Vínculo removido. A despesa foi preservada.',
+      replayed: 'Solicitação já processada. Confira o estado atual do compromisso.',
+    };
+    if (!notice.outside) return texts[notice.kind];
+    return notice.kind === 'saved'
+      ? 'Compromisso salvo fora da consulta atual.'
+      : `${texts[notice.kind]} Compromisso fora da consulta atual.`;
+  }
+  created(id: string, kind: CommitmentNoticeKind = 'saved') {
     this.showForm.set(false);
     const editing = this.editDraft() !== null;
     this.editDraft.set(null);
@@ -576,10 +653,10 @@ export class CommitmentPage {
       { injector: this.injector },
     );
     if (!matching) {
-      this.saveNotice.set({ id, outside: true, paid });
+      this.saveNotice.set({ id, outside: true, kind });
       return;
     }
-    this.saveNotice.set({ id, outside: false, paid });
+    this.saveNotice.set({ id, outside: false, kind });
     this.pendingId.set(null);
     this.month.set(calendarMonth(row.dueOn).start);
     this.day.set(row.dueOn);
@@ -589,6 +666,8 @@ export class CommitmentPage {
   closeForm() {
     const editing = this.editDraft() !== null;
     const paying = this.paymentDraft() !== null;
+    const correcting = this.correctionDraft() !== null;
+    this.correctionDraft.set(null);
     this.paymentDraft.set(null);
     this.showForm.set(false);
     this.editDraft.set(null);
@@ -605,7 +684,13 @@ export class CommitmentPage {
       () => {
         const target =
           this.element.nativeElement.querySelector<HTMLElement>(
-            paying ? '.register-payment' : editing ? '.edit-commitment' : '.add-commitment',
+            correcting
+              ? '.correct-payment'
+              : paying
+                ? '.register-payment'
+                : editing
+                  ? '.edit-commitment'
+                  : '.add-commitment',
           ) ?? this.element.nativeElement.querySelector<HTMLElement>('.detail-panel');
         target?.focus({ preventScroll: true });
       },

@@ -354,11 +354,13 @@ test('F10d: migra 7→8, reabre pagamento e restaura só demo com recibos e pref
   store.saveCommitmentPreferences({ version: 1, period: 'next-30-days', view: 'split' });
   store.close();
   const db = new DatabaseSync(join(root, 'demo.sqlite'));
-  db.exec('DROP TABLE commitment_payments; PRAGMA user_version = 7');
+  db.exec(
+    'DROP TABLE commitment_payment_changes; DROP TABLE commitment_payments; PRAGMA user_version = 7',
+  );
   db.close();
   store = new DemoStore(root);
   assert.deepEqual(store.readDemo(), before);
-  assert.equal(store.info().schemaVersion, 8);
+  assert.equal(store.info().schemaVersion, 9);
   const input = payment(store.getCommitmentPayment(made.commitmentId));
   const paid = store.registerCommitmentPayment(input);
   store.close();

@@ -5,6 +5,7 @@ import { parseCommitmentPreferences } from '../../application/commitment-prefere
 import { parseCreateCommitment } from '../../application/commitment-creation';
 import { parseEditCommitment, parseCommitmentEditId } from '../../application/commitment-editing';
 import { parseCommitmentPayment } from '../../application/commitment-payment';
+import { parseCommitmentPaymentCorrection } from '../../application/commitment-payment-correction';
 import { parseCardLayout } from '../../application/card-layout';
 import type { CardLayout } from '../../shared/card-layout';
 import { parseStatementLayout } from '../../application/statement-layout';
@@ -218,6 +219,8 @@ export type StorageOperation =
   | 'edit-commitment'
   | 'read-commitment-payment'
   | 'register-commitment-payment'
+  | 'read-commitment-payment-correction'
+  | 'correct-commitment-payment'
   | 'read-commitment-cards-layout'
   | 'save-commitment-cards-layout'
   | 'read-commitment-preferences'
@@ -357,6 +360,13 @@ export function parseCommitmentPaymentRequest(value: unknown) {
     throw new StorageFailure('invalid-request');
   }
 }
+export function parseCommitmentPaymentCorrectionRequest(value: unknown) {
+  try {
+    return parseCommitmentPaymentCorrection(value);
+  } catch {
+    throw new StorageFailure('invalid-request');
+  }
+}
 export function parseExpenseEditRead(value: unknown) {
   try {
     return parseExpenseEditId(value);
@@ -406,6 +416,8 @@ export function validateRequest(value: unknown): WorkerRequest {
       'edit-commitment',
       'read-commitment-payment',
       'register-commitment-payment',
+      'read-commitment-payment-correction',
+      'correct-commitment-payment',
       'read-invoice-cards-layout',
       'read-commitment-cards-layout',
       'save-commitment-cards-layout',
@@ -448,6 +460,10 @@ export function validateRequest(value: unknown): WorkerRequest {
   else if (data['operation'] === 'edit-commitment') parseCommitmentEditRequest(data['payload']);
   else if (data['operation'] === 'read-commitment-payment')
     parseCommitmentEditRead(data['payload']);
+  else if (data['operation'] === 'read-commitment-payment-correction')
+    parseCommitmentEditRead(data['payload']);
+  else if (data['operation'] === 'correct-commitment-payment')
+    parseCommitmentPaymentCorrectionRequest(data['payload']);
   else if (data['operation'] === 'register-commitment-payment')
     parseCommitmentPaymentRequest(data['payload']);
   else if (data['operation'] === 'delete-expense' || data['operation'] === 'recover-expense')

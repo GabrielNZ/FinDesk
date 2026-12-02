@@ -33,7 +33,7 @@ export class CommitmentPaymentForm {
   readonly context = inject(FinanceContext);
   readonly catalogue = inject(CategoryStore);
   readonly closed = output<void>();
-  readonly paid = output<string>();
+  readonly paid = output<{ id: string; replayed: boolean }>();
   readonly mode = signal<'existing' | 'new'>('existing');
   readonly selectedId = signal('');
   readonly on = signal(this.context.snapshot()!.asOf as string);
@@ -123,7 +123,7 @@ export class CommitmentPaymentForm {
       this.catalogue.rules.set(result.value.rules);
       this.catalogue.merchants.set(result.value.merchants);
       this.context.snapshot.set(result.value.snapshot);
-      this.paid.emit(result.value.commitmentId);
+      this.paid.emit({ id: result.value.commitmentId, replayed: result.value.replayed });
     } catch (cause) {
       this.error.set(
         cause instanceof Error ? cause.message : 'Não foi possível registrar o pagamento.',

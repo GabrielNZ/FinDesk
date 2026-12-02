@@ -48,9 +48,20 @@ export interface RegisterCommitmentPayment {
     | { readonly mode: 'existing'; readonly movementId: string }
     | { readonly mode: 'new'; readonly on: CivilDate; readonly categoryId: string | null };
 }
-export interface CommitmentPaid extends CommitmentCreated {
-  readonly movementId: string;
+export interface CommitmentPaymentResult extends CommitmentCreated {
+  readonly movementId: string | null;
+  readonly replayed: boolean;
   readonly categories: CategoryState;
   readonly rules: RuleCatalogue;
   readonly merchants: MerchantCatalogue;
+}
+export interface CommitmentPaymentCorrectionDraft extends CommitmentPaymentDraft {
+  readonly currentMovementId: string;
+}
+export interface CorrectCommitmentPayment {
+  readonly requestId: string;
+  readonly commitmentId: string;
+  readonly expectedToken: string;
+  readonly correction:
+    { readonly mode: 'replace'; readonly movementId: string } | { readonly mode: 'unlink' };
 }

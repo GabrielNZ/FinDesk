@@ -222,10 +222,10 @@ test('F06c: migração v5 preserva bytes/recibos e excluídas inválidas ou ause
   try {
     const before = bytes();
     db.exec(
-      'DROP TABLE commitment_payments; DROP TABLE commitment_requests; DROP TABLE commitment_edits; DROP TABLE expense_trash; DROP TABLE expense_lifecycle_requests; PRAGMA user_version = 5',
+      'DROP TABLE commitment_payment_changes; DROP TABLE commitment_payments; DROP TABLE commitment_requests; DROP TABLE commitment_edits; DROP TABLE expense_trash; DROP TABLE expense_lifecycle_requests; PRAGMA user_version = 5',
     );
     store = new DemoStore(root);
-    assert.equal(store.info().schemaVersion, 8);
+    assert.equal(store.info().schemaVersion, 9);
     assert.equal(bytes(), before);
     store.deleteExpense(deletion(store, id));
     store.close();
@@ -417,10 +417,10 @@ test('F06b: migração v4 mantém bytes e recibos; worker recusa edição inexis
     const before = bytes(),
       receipt = db.prepare('SELECT * FROM expense_requests').all();
     db.exec(
-      'DROP TABLE commitment_payments; DROP TABLE commitment_requests; DROP TABLE commitment_edits; DROP TABLE expense_lifecycle_requests; DROP TABLE expense_trash; DROP TABLE expense_edits; PRAGMA user_version = 4',
+      'DROP TABLE commitment_payment_changes; DROP TABLE commitment_payments; DROP TABLE commitment_requests; DROP TABLE commitment_edits; DROP TABLE expense_lifecycle_requests; DROP TABLE expense_trash; DROP TABLE expense_edits; PRAGMA user_version = 4',
     );
     store = new DemoStore(root);
-    assert.equal(store.info().schemaVersion, 8);
+    assert.equal(store.info().schemaVersion, 9);
     assert.deepEqual(bytes(), before);
     assert.deepEqual(db.prepare('SELECT * FROM expense_requests').all(), receipt);
     store.close();
@@ -556,11 +556,11 @@ test('F06a: migração v3 preserva payloads e catálogo ausente/corrompido/futur
     (table) => db.prepare(`SELECT payload FROM ${table}`).get().payload,
   );
   db.exec(
-    'DROP TABLE commitment_payments; DROP TABLE commitment_requests; DROP TABLE commitment_edits; DROP TABLE expense_lifecycle_requests; DROP TABLE expense_trash; DROP TABLE expense_edits; DROP TABLE merchant_state; DROP TABLE expense_requests; PRAGMA user_version = 3',
+    'DROP TABLE commitment_payment_changes; DROP TABLE commitment_payments; DROP TABLE commitment_requests; DROP TABLE commitment_edits; DROP TABLE expense_lifecycle_requests; DROP TABLE expense_trash; DROP TABLE expense_edits; DROP TABLE merchant_state; DROP TABLE expense_requests; PRAGMA user_version = 3',
   );
   db.close();
   store = new DemoStore(root);
-  assert.equal(store.info().schemaVersion, 8);
+  assert.equal(store.info().schemaVersion, 9);
   store.close();
   db = new DatabaseSync(join(root, 'demo.sqlite'));
   try {

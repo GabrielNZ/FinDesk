@@ -410,6 +410,10 @@ Fontes consultadas em 28/10/2026:
 
 **D190 — alcance F10d, confirmado por Gabriel em 01/12/2026:** somente avulsos manuais cadastrados no FinDesk, positivos e integrais. Faturas, séries, arquivo e pagamentos divergentes/parciais fora. Data real no histórico disponível até 29/10/2026 na demo, independente do vencimento. Calendário mantém vencimento; detalhe mostra Pago em. Pagamento remove pendência anterior e atualiza filtros sem trocar consulta; oferecer Ver compromisso / Voltar ao período quando oculto. Critérios em [PAGAMENTO_COMPROMISSO.md](financas/PAGAMENTO_COMPROMISSO.md).
 
+**D191 — efeito da correção F10e, confirmado por Gabriel em 01/12/2026:** preservar despesa ao trocar/remover associação, sem alterar saldo/gastos. Remoção devolve compromisso a A vencer/Vencido; saída criada pela F10d também permanece no extrato. Se foi cadastrada por engano, exclusão é uma ação posterior separada em Movimentações. Manter alcance manual/integral/mesma conta/moeda de D190.
+
+**D192 — composição F10e, confirmada por Gabriel em 01/12/2026:** Corrigir vínculo no detalhe pago abre painel direito com saída atual e outras compatíveis. Troca direta em uma gravação mantém Pago e atualiza data/categoria; remoção no mesmo painel explica efeito e exige confirmação. Cancelar/Escape retorna ao detalhe; filtros/calendário/layout e rolagem na página preservados. Critérios em [CORRECAO_PAGAMENTO_COMPROMISSO.md](financas/CORRECAO_PAGAMENTO_COMPROMISSO.md).
+
 ## Perguntas aguardando resposta e pesquisas futuras
 
 **D185–D187 — F10b, confirmadas por Gabriel em 29/11/2026:** cadastro avulso pelo botão em Compromissos, formulário completo no painel direito e retorno do detalhe ao fechar. Nome, valor positivo, vencimento, conta, destino e categoria opcional; obrigação sem pagamento e sem efeito no saldo. Datas passadas/futuras sob a referência fixa de 29/10/2026. Ao salvar fora dos filtros, manter consulta e oferecer Ver compromisso temporário com Voltar ao período; dentro dos filtros, selecionar o dia. Critérios em [CADASTRO_COMPROMISSO.md](financas/CADASTRO_COMPROMISSO.md). Marcar pago e recorrências continuam pendentes.

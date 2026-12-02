@@ -76,7 +76,14 @@ import {
   parseCommitmentPayment,
   planCommitmentPayment,
 } from '../../application/commitment-payment';
-import type { CommitmentPaid, CommitmentPaymentDraft } from '../../shared/commitments';
+import type { CommitmentPaymentResult, CommitmentPaymentDraft } from '../../shared/commitments';
+import type { CommitmentPaymentCorrectionDraft } from '../../shared/commitments';
+import {
+  correctableCommitmentPayment,
+  commitmentPaymentCorrectionCandidates,
+  parseCommitmentPaymentCorrection,
+  planCommitmentPaymentCorrection,
+} from '../../application/commitment-payment-correction';
 import type { DemoSnapshot, FinancePreferences, StorageInfo } from '../../shared/storage-api';
 import { parsePreferences, parseStoredJson, StorageFailure, validateSnapshot } from './contracts';
 import { DEMO_MIGRATIONS, migrate, PREFERENCE_MIGRATIONS } from './migrations';
@@ -166,16 +173,17 @@ export class DemoStore {
     });
   }
 
-  private commitmentEditDraft(id: string): CommitmentEditDraft {
+  private commitmentEditDraft(id: string, correcting = false): CommitmentEditDraft {
     const snapshot = this.readDemo();
     const item = snapshot.facts.commitments?.find((row) => row.id === id);
-    if (!item || !editableCommitment(item)) throw new StorageFailure('invalid-request');
+    if (!item || !(correcting ? correctableCommitmentPayment(item) : editableCommitment(item)))
+      throw new StorageFailure('invalid-request');
     const revision = this.commitmentRevision(id);
     return {
       commitmentId: id,
       snapshot,
       token: createHash('sha256')
-        .update(JSON.stringify([item, revision]))
+        .update(JSON.stringify([item, revision, this.commitmentPaymentRevision(id)]))
         .digest('hex'),
     };
   }
@@ -267,12 +275,14 @@ export class DemoStore {
     });
   }
 
-  private commitmentPaymentDraft(id: string): CommitmentPaymentDraft {
-    const draft = this.commitmentEditDraft(id);
+  private commitmentPaymentDraft(id: string, correcting = false): CommitmentPaymentDraft {
+    const draft = this.commitmentEditDraft(id, correcting);
     const categories = this.readCategories(),
       rules = this.getCategoryRules(),
       merchants = this.getMerchants();
-    const candidates = commitmentPaymentCandidates(draft.snapshot, id);
+    const candidates = correcting
+      ? commitmentPaymentCorrectionCandidates(draft.snapshot, id)
+      : commitmentPaymentCandidates(draft.snapshot, id);
     const item = draft.snapshot.facts.commitments!.find((row) => row.id === id)!;
     const account = draft.snapshot.facts.accounts.find((row) => row.id === item.accountId)!;
     const token = createHash('sha256')
@@ -282,6 +292,16 @@ export class DemoStore {
           draft.snapshot.asOf,
           account,
           categories.categories,
+          correcting
+            ? this.expenseToken(
+                draft.snapshot.facts.movements.find(
+                  (movement) => movement.id === item.paymentMovementId,
+                )!,
+                categories,
+                rules,
+                draft.snapshot.facts.commitments,
+              )
+            : null,
           candidates.map((movement) =>
             this.expenseToken(movement, categories, rules, draft.snapshot.facts.commitments),
           ),
@@ -306,24 +326,21 @@ export class DemoStore {
     }
     return transaction(this.requireOpen()[0], () => this.commitmentPaymentDraft(id));
   }
-  private commitmentPaidResult(commitmentId: string, movementId: string): CommitmentPaid {
+  private commitmentPaymentResult(commitmentId: string, replayed = false): CommitmentPaymentResult {
     const snapshot = this.readDemo();
-    if (
-      !snapshot.facts.commitments?.some(
-        (row) => row.id === commitmentId && row.paymentMovementId === movementId,
-      )
-    )
-      throw new StorageFailure('corrupt');
+    const item = snapshot.facts.commitments?.find((row) => row.id === commitmentId);
+    if (!item) throw new StorageFailure('corrupt');
     return {
       commitmentId,
-      movementId,
+      movementId: item.paymentMovementId,
+      replayed,
       snapshot,
       categories: this.readCategories(),
       rules: this.getCategoryRules(),
       merchants: this.getMerchants(),
     };
   }
-  registerCommitmentPayment(value: unknown): CommitmentPaid {
+  registerCommitmentPayment(value: unknown): CommitmentPaymentResult {
     let input;
     try {
       input = parseCommitmentPayment(value);
@@ -341,7 +358,7 @@ export class DemoStore {
       if (prior) {
         if (prior['payload'] !== payload || prior['commitment_id'] !== input.commitmentId)
           throw new StorageFailure('invalid-request');
-        return this.commitmentPaidResult(input.commitmentId, prior['movement_id'] as string);
+        return this.commitmentPaymentResult(input.commitmentId, true);
       }
       let current;
       try {
@@ -392,7 +409,102 @@ export class DemoStore {
       demo
         .prepare('INSERT INTO commitment_payments VALUES (?, ?, ?, ?)')
         .run(input.requestId, input.commitmentId, next.movementId, payload);
-      return this.commitmentPaidResult(input.commitmentId, next.movementId);
+      return this.commitmentPaymentResult(input.commitmentId);
+    });
+  }
+
+  private commitmentPaymentRevision(id: string): number {
+    const value = this.requireOpen()[0]
+      .prepare(
+        `SELECT
+      (SELECT count(*) FROM commitment_payments WHERE commitment_id = ?) +
+      (SELECT count(*) FROM commitment_payment_changes WHERE commitment_id = ?) AS revision`,
+      )
+      .get(id, id)?.['revision'];
+    if (!Number.isSafeInteger(value) || (value as number) < 0) throw new StorageFailure('corrupt');
+    return value as number;
+  }
+  private expensePaymentRevision(id: string): number {
+    const value = this.requireOpen()[0]
+      .prepare(
+        `SELECT
+      (SELECT count(*) FROM commitment_payments WHERE movement_id = ?) +
+      (SELECT count(*) FROM commitment_payment_changes WHERE previous_movement_id = ? OR next_movement_id = ?) AS revision`,
+      )
+      .get(id, id, id)?.['revision'];
+    if (!Number.isSafeInteger(value) || (value as number) < 0) throw new StorageFailure('corrupt');
+    return value as number;
+  }
+  getCommitmentPaymentCorrection(value: unknown): CommitmentPaymentCorrectionDraft {
+    let id;
+    try {
+      id = parseCommitmentEditId(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    return transaction(this.requireOpen()[0], () => {
+      const draft = this.commitmentPaymentDraft(id, true);
+      return {
+        ...draft,
+        currentMovementId: draft.snapshot.facts.commitments!.find((item) => item.id === id)!
+          .paymentMovementId!,
+      };
+    });
+  }
+  correctCommitmentPayment(value: unknown): CommitmentPaymentResult {
+    let input;
+    try {
+      input = parseCommitmentPaymentCorrection(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    const payload = JSON.stringify(input),
+      [demo] = this.requireOpen();
+    return transaction(demo, () => {
+      const prior = demo
+        .prepare(
+          'SELECT payload, commitment_id FROM commitment_payment_changes WHERE request_id = ?',
+        )
+        .get(input.requestId);
+      if (prior) {
+        if (prior['payload'] !== payload || prior['commitment_id'] !== input.commitmentId)
+          throw new StorageFailure('invalid-request');
+        return this.commitmentPaymentResult(input.commitmentId, true);
+      }
+      let current;
+      try {
+        current = this.commitmentPaymentDraft(input.commitmentId, true);
+      } catch (error) {
+        if (error instanceof StorageFailure && error.code === 'invalid-request')
+          throw new StorageFailure('payment-conflict');
+        throw error;
+      }
+      if (current.token !== input.expectedToken) throw new StorageFailure('payment-conflict');
+      let next;
+      try {
+        next = planCommitmentPaymentCorrection(current.snapshot, input);
+      } catch {
+        throw new StorageFailure('invalid-request');
+      }
+      validateSnapshot(next.snapshot);
+      if (
+        Number(
+          demo
+            .prepare('UPDATE demo_state SET payload = ? WHERE singleton = 1')
+            .run(JSON.stringify(next.snapshot)).changes,
+        ) !== 1
+      )
+        throw new StorageFailure('corrupt');
+      demo
+        .prepare('INSERT INTO commitment_payment_changes VALUES (?, ?, ?, ?, ?)')
+        .run(
+          input.requestId,
+          input.commitmentId,
+          next.previousMovementId,
+          next.movementId,
+          payload,
+        );
+      return this.commitmentPaymentResult(input.commitmentId);
     });
   }
 
@@ -515,7 +627,7 @@ export class DemoStore {
 
   info(): StorageInfo {
     this.requireOpen();
-    return { environment: 'demo', schemaVersion: 8 };
+    return { environment: 'demo', schemaVersion: 9 };
   }
 
   private requireOpen(): [DatabaseSync, DatabaseSync] {
@@ -571,6 +683,7 @@ export class DemoStore {
       demo.exec('DELETE FROM commitment_requests');
       demo.exec('DELETE FROM commitment_edits');
       demo.exec('DELETE FROM commitment_payments');
+      demo.exec('DELETE FROM commitment_payment_changes');
       demo.exec('DELETE FROM expense_trash');
       demo.exec('DELETE FROM expense_lifecycle_requests');
     });
@@ -719,6 +832,7 @@ export class DemoStore {
           rules.assignments.find((a) => a.movementId === id) ?? null,
           this.expenseEditRevision(id),
           this.expenseLifecycleRevision(id),
+          this.expensePaymentRevision(id),
           commitments?.filter((item) => item.paymentMovementId === id) ?? [],
         ]),
       )
