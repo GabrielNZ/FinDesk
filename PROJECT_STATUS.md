@@ -4,6 +4,8 @@ Atualizado em **02/12/2026** (America/Sao_Paulo).
 
 ## Situação atual
 
+- **F10g e alinhamentos enviados em 02/12/2026:** commit aprovado `f04b9015d9a8fd77a2f33c4887d0a11d9631a6d3` — `feat(financas): gerencia vigência e encerramento de recorrências`. Push para origin/master concluído e SHA remoto conferido com `git ls-remote`; árvore limpa antes deste registro de encerramento. Próxima proposta F10h permanece não iniciada. Política de push após cada entrega aprovada mantida.
+
 - **F10g — Gestão de recorrência e ajustes de alinhamento F10a/F10g, aprovados em 02/12/2026:** Gabriel respondeu “aprovado” ao conjunto apresentado, incluindo D196–D198, edição futura/encerramento, preservação do compromisso ao remover vínculo e alinhamento de nome/valor/selo/expansão e cabeçalho de Recorrências. A aprovação autoriza commit local e push para origin/master pela política vigente. Arquivos/diff conferidos, sem alterações de terceiros; validações pertinentes registradas abaixo reutilizadas, sem repetir suítes nem alterar código. Fetch confirmou HEAD/origin iguais em `84f96e9` antes do commit. Somente código, testes fictícios e documentação; sem bancos, builds, logs ou dados pessoais.
 - **Próxima proposta:** **F10h — Pausa e retomada de recorrência**, ainda sem levantamento respondido ou implementação. Esta resposta aprova a entrega apresentada; início do próximo conjunto aguarda autorização de continuidade e suas escolhas relevantes.
 
