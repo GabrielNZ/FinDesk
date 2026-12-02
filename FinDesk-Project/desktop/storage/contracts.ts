@@ -6,6 +6,10 @@ import { parseCreateCommitment } from '../../application/commitment-creation';
 import { parseEditCommitment, parseCommitmentEditId } from '../../application/commitment-editing';
 import { parseCommitmentPayment } from '../../application/commitment-payment';
 import { parseCommitmentPaymentCorrection } from '../../application/commitment-payment-correction';
+import {
+  parseCreateCommitmentSeries,
+  parsePayableCommitmentId,
+} from '../../application/commitment-series';
 import { parseCardLayout } from '../../application/card-layout';
 import type { CardLayout } from '../../shared/card-layout';
 import { parseStatementLayout } from '../../application/statement-layout';
@@ -166,7 +170,7 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
   try {
     const data = record(value);
     if (
-      ![1, 2, 3, 4].includes(data['formatVersion'] as number) ||
+      ![1, 2, 3, 4, 5].includes(data['formatVersion'] as number) ||
       data['seedId'] !== 'demo-financas-v1' ||
       ![1, 2, 3, 4, 5, 6].includes(data['seedVersion'] as number) ||
       data['timezone'] !== 'America/Sao_Paulo'
@@ -186,9 +190,9 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
       'subscriptions',
       'coverage',
     ];
-    if ([2, 3, 4].includes(data['formatVersion'] as number)) names.push('cardRefunds');
-    if ([3, 4].includes(data['formatVersion'] as number)) names.push('commitments');
-    if (data['formatVersion'] === 4) names.push('commitmentSeries');
+    if ([2, 3, 4, 5].includes(data['formatVersion'] as number)) names.push('cardRefunds');
+    if ([3, 4, 5].includes(data['formatVersion'] as number)) names.push('commitments');
+    if ([4, 5].includes(data['formatVersion'] as number)) names.push('commitmentSeries');
     if (Object.keys(facts).sort().join(',') !== names.sort().join(','))
       throw new StorageFailure('corrupt');
     for (const name of names) if (!Array.isArray(facts[name])) throw new StorageFailure('corrupt');
@@ -214,6 +218,7 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
 }
 
 export type StorageOperation =
+  | 'create-commitment-series'
   | 'create-commitment'
   | 'read-commitment-edit'
   | 'edit-commitment'
@@ -339,6 +344,20 @@ export function parseCommitmentRequest(value: unknown) {
     throw new StorageFailure('invalid-request');
   }
 }
+export function parseCommitmentSeriesRequest(value: unknown) {
+  try {
+    return parseCreateCommitmentSeries(value);
+  } catch {
+    throw new StorageFailure('invalid-request');
+  }
+}
+export function parseCommitmentPaymentRead(value: unknown) {
+  try {
+    return parsePayableCommitmentId(value);
+  } catch {
+    throw new StorageFailure('invalid-request');
+  }
+}
 export function parseCommitmentEditRead(value: unknown) {
   try {
     return parseCommitmentEditId(value);
@@ -412,6 +431,7 @@ export function validateRequest(value: unknown): WorkerRequest {
     (data['id'] as number) < 1 ||
     ![
       'create-commitment',
+      'create-commitment-series',
       'read-commitment-edit',
       'edit-commitment',
       'read-commitment-payment',
@@ -455,13 +475,15 @@ export function validateRequest(value: unknown): WorkerRequest {
     Object.keys(data).some((key) => !['id', 'operation', 'payload'].includes(key))
   )
     throw new StorageFailure('invalid-request');
-  if (data['operation'] === 'create-commitment') parseCommitmentRequest(data['payload']);
+  if (data['operation'] === 'create-commitment-series')
+    parseCommitmentSeriesRequest(data['payload']);
+  else if (data['operation'] === 'create-commitment') parseCommitmentRequest(data['payload']);
   else if (data['operation'] === 'read-commitment-edit') parseCommitmentEditRead(data['payload']);
   else if (data['operation'] === 'edit-commitment') parseCommitmentEditRequest(data['payload']);
   else if (data['operation'] === 'read-commitment-payment')
-    parseCommitmentEditRead(data['payload']);
+    parseCommitmentPaymentRead(data['payload']);
   else if (data['operation'] === 'read-commitment-payment-correction')
-    parseCommitmentEditRead(data['payload']);
+    parseCommitmentPaymentRead(data['payload']);
   else if (data['operation'] === 'correct-commitment-payment')
     parseCommitmentPaymentCorrectionRequest(data['payload']);
   else if (data['operation'] === 'register-commitment-payment')

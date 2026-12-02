@@ -7,6 +7,8 @@ const api: DesktopApi = Object.freeze({
   getRuntimeInfo: (): Promise<DesktopRuntimeInfo> => ipcRenderer.invoke('findesk:runtime-info'),
   storage: Object.freeze<StorageApi>({
     createCommitment: (value) => ipcRenderer.invoke('findesk:commitment-create', value),
+    createCommitmentSeries: (value) =>
+      ipcRenderer.invoke('findesk:commitment-series-create', value),
     getCommitmentEdit: (id) => ipcRenderer.invoke('findesk:commitment-edit-read', id),
     editCommitment: (value) => ipcRenderer.invoke('findesk:commitment-edit', value),
     getCommitmentPayment: (id) => ipcRenderer.invoke('findesk:commitment-payment-read', id),

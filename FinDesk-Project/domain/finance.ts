@@ -1,5 +1,11 @@
 import { civilDate, dateRange, type CivilDate } from './civil-date';
 import { addMoney, money, sumMoney, type Money } from './money';
+import {
+  MANUAL_SERIES_SOURCE,
+  scheduledDueOn,
+  scheduledId,
+  scheduledReference,
+} from './commitment-schedule';
 import type { FinanceFacts, Origin } from './finance-facts';
 
 function indexById<T extends { readonly id: string }>(values: readonly T[]): Map<string, T> {
@@ -236,11 +242,31 @@ export function validateFacts(facts: FinanceFacts): void {
     const account = requireFact(accounts, item.accountId);
     validateOrigin(item.origin);
     if (
-      !item.destination.trim() ||
+      (item.destination === null ? !item.schedule : !item.destination.trim()) ||
       !['monthly', 'annual'].includes(item.frequency) ||
       item.categoryId === ''
     )
       throw new RangeError('Série de compromisso inválida.');
+    if (item.schedule) {
+      const rule = item.schedule;
+      civilDate(rule.firstOn);
+      if (rule.until !== null) civilDate(rule.until);
+      money(rule.amount.minorUnits, rule.amount.currency);
+      if (
+        item.origin.kind !== 'manual' ||
+        item.origin.sourceId !== MANUAL_SERIES_SOURCE ||
+        !scheduledReference(scheduledId(item.id, rule.firstOn)) ||
+        !rule.name.trim() ||
+        rule.name.length > 120 ||
+        /\p{Cc}/u.test(rule.name) ||
+        rule.firstOn < account.openingOn ||
+        (rule.until !== null && rule.until < rule.firstOn) ||
+        rule.amount.minorUnits <= 0 ||
+        rule.amount.currency !== account.openingBalance.currency ||
+        item.priorHistory.length
+      )
+        throw new RangeError('Regra de compromisso inválida.');
+    }
     for (const record of item.priorHistory) {
       civilDate(record.dueOn);
       validateOrigin(record.origin);
@@ -277,6 +303,24 @@ export function validateFacts(facts: FinanceFacts): void {
     const account = requireFact(accounts, occurrence.accountId);
     civilDate(occurrence.dueOn);
     validateOrigin(occurrence.origin);
+    const scheduled = occurrence.seriesId ? series.get(occurrence.seriesId) : null;
+    if (occurrence.nature !== undefined || scheduled?.schedule) {
+      if (
+        occurrence.nature !== 'planned' ||
+        !scheduled?.schedule ||
+        scheduledDueOn(scheduled, occurrence.dueOn) !== occurrence.dueOn ||
+        occurrence.id !== scheduledId(scheduled.id, occurrence.dueOn) ||
+        occurrence.origin.kind !== 'manual' ||
+        occurrence.origin.sourceId !== MANUAL_SERIES_SOURCE ||
+        occurrence.origin.externalId !== occurrence.id ||
+        occurrence.name !== scheduled.schedule.name ||
+        occurrence.amount?.minorUnits !== scheduled.schedule.amount.minorUnits ||
+        occurrence.amount.currency !== scheduled.schedule.amount.currency ||
+        occurrence.destination !== scheduled.destination ||
+        occurrence.categoryId !== scheduled.categoryId
+      )
+        throw new RangeError('Ocorrência prevista incompatível com a regra.');
+    }
     if (
       occurrence.destination !== undefined &&
       occurrence.destination !== null &&

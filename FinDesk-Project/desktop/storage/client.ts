@@ -10,6 +10,7 @@ import type {
   CommitmentPaymentResult,
   CommitmentPaymentCorrectionDraft,
   CorrectCommitmentPayment,
+  CreateCommitmentSeries,
 } from '../../shared/commitments';
 import type {
   ExpenseLifecycleRequest,
@@ -43,6 +44,9 @@ import type {
 
 /** Canal interno para um único worker; sem SQL, eval ou caminho em mensagens. */
 export class StorageClient {
+  createCommitmentSeries(value: CreateCommitmentSeries): Promise<StorageResult<CommitmentCreated>> {
+    return this.request('create-commitment-series', value);
+  }
   getCommitmentPaymentCorrection(
     id: string,
   ): Promise<StorageResult<CommitmentPaymentCorrectionDraft>> {

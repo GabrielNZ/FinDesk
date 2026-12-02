@@ -10,6 +10,7 @@ import type {
   RegisterCommitmentPayment,
   CommitmentPaymentCorrectionDraft,
   CorrectCommitmentPayment,
+  CreateCommitmentSeries,
 } from './commitments';
 import type { FinanceFacts } from '../domain/finance-facts';
 import type { CardLayout } from './card-layout';
@@ -30,7 +31,7 @@ import type {
 } from './expenses';
 
 export interface DemoSnapshot {
-  readonly formatVersion: 1 | 2 | 3 | 4;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5;
   readonly seedId: 'demo-financas-v1';
   readonly seedVersion: 1 | 2 | 3 | 4 | 5 | 6;
   readonly asOf: CivilDate;
@@ -70,10 +71,11 @@ export type StorageResult<T> =
 
 export interface StorageInfo {
   readonly environment: 'demo';
-  readonly schemaVersion: 9;
+  readonly schemaVersion: 10;
 }
 
 export interface StorageApi {
+  createCommitmentSeries(value: CreateCommitmentSeries): Promise<StorageResult<CommitmentCreated>>;
   createCommitment(value: CreateCommitment): Promise<StorageResult<CommitmentCreated>>;
   getCommitmentEdit(id: string): Promise<StorageResult<CommitmentEditDraft>>;
   editCommitment(value: EditCommitment): Promise<StorageResult<CommitmentCreated>>;
@@ -125,6 +127,7 @@ export interface StorageApi {
 }
 
 export const STORAGE_CHANNELS = {
+  createCommitmentSeries: 'findesk:commitment-series-create',
   createCommitment: 'findesk:commitment-create',
   getCommitmentEdit: 'findesk:commitment-edit-read',
   editCommitment: 'findesk:commitment-edit',

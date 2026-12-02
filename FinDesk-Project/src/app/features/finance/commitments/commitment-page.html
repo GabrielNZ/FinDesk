@@ -34,40 +34,7 @@
           Próximos 30 dias
         </button>
       </div>
-      <div class="view-options" role="group" aria-label="Apresentação dos compromissos">
-        @for (view of views; track view.value) {
-          <button
-            type="button"
-            [attr.aria-pressed]="preferences().view === view.value"
-            (click)="save({ view: view.value })"
-            (keydown)="viewKey($event, view.value)"
-          >
-            {{ view.label }}
-          </button>
-        }
-      </div>
       <fd-card-layout-action />
-    </div>
-    <div class="commitment-filters" role="group" aria-label="Situação dos compromissos">
-      @for (option of filters; track option.value) {
-        <button
-          type="button"
-          [attr.aria-pressed]="filter() === option.value"
-          (click)="filter.set(option.value)"
-        >
-          {{ option.label }}
-        </button>
-      }
-      @if (day(); as selected) {
-        <button
-          type="button"
-          class="clear-day"
-          (click)="clear()"
-          [attr.aria-label]="'Mostrar todos os dias; selecionado ' + date(selected)"
-        >
-          {{ date(selected) }} · Todos os dias <i class="pi pi-times" aria-hidden="true"></i>
-        </button>
-      }
     </div>
     @if (saveError()) {
       <p role="alert">
@@ -92,94 +59,132 @@
       <p role="alert">{{ editError() }}</p>
     }
     @if (query(); as value) {
-      <fd-card-board [content]="content" [displayOnly]="only()" />
+      <fd-card-board [content]="content" />
       <ng-template #content let-id>
         @if (id === 'commitment-agenda') {
-          @if (correctionDraft(); as correction) {
-            <fd-commitment-payment-correction-form
-              [draft]="correction"
-              (closed)="closeForm()"
-              (changed)="corrected($event)"
-            />
-          } @else if (paymentDraft(); as payment) {
-            <fd-commitment-payment-form
-              [draft]="payment"
-              (closed)="closeForm()"
-              (paid)="paid($event)"
-            />
-          } @else if (showForm()) {
-            <fd-commitment-form
-              [draft]="editDraft()"
-              (closed)="closeForm()"
-              (created)="created($event)"
-            />
-          } @else {
-            <div class="detail-panel" tabindex="-1" (keydown.escape)="clearDetail($event)">
-              @if (historyTarget() || revealTarget()) {
-                <div class="history-return">
-                  <button type="button" (click)="returnPeriod()">
-                    <i class="pi pi-arrow-left" aria-hidden="true"></i> Voltar ao período
-                  </button>
-                </div>
-              }
-              @if (selectedRows().length > 1) {
-                <div
-                  class="selection-navigation"
-                  role="group"
-                  aria-label="Selecionar compromisso"
-                  (keydown)="itemKey($event)"
-                >
-                  <span aria-live="polite"
-                    >{{ selectedIndex() + 1 }} de {{ selectedRows().length }}</span
-                  >
-                  @if (selectedRows().length > 1) {
-                    <button
-                      type="button"
-                      aria-label="Compromisso anterior"
-                      [disabled]="selectedIndex() === 0"
-                      (click)="moveItem(-1)"
-                    >
-                      <i class="pi pi-chevron-left" aria-hidden="true"></i>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Próximo compromisso"
-                      [disabled]="selectedIndex() === selectedRows().length - 1"
-                      (click)="moveItem(1)"
-                    >
-                      <i class="pi pi-chevron-right" aria-hidden="true"></i>
-                    </button>
-                  }
-                </div>
-              }
-              <fd-commitment-detail
-                [row]="selected()"
-                [historicalSeries]="historyTarget() ? historySeries() : null"
-                (historyRequested)="openHistory($event)"
-                (editRequested)="edit($event)"
-                (paymentRequested)="pay($event)"
-                (correctionRequested)="correct($event)"
-                [snapshot]="context.snapshot()!"
-                [currency]="context.currencyMode()"
-                [emptyMessage]="
-                  day()
-                    ? 'Nenhum compromisso neste dia e filtro.'
-                    : 'Selecione um dia ou uma pendência para consultar o compromisso.'
+          <div class="agenda-content">
+            <div class="detail-tools">
+              <button
+                type="button"
+                class="panel-focus"
+                [attr.aria-label]="
+                  layout.focused() === id ? 'Recolher detalhes' : 'Expandir detalhes'
                 "
-              />
+                [attr.aria-pressed]="layout.focused() === id"
+                (click)="toggleFocus(id)"
+              >
+                <i
+                  [class]="
+                    layout.focused() === id ? 'pi pi-window-minimize' : 'pi pi-window-maximize'
+                  "
+                  aria-hidden="true"
+                ></i>
+              </button>
             </div>
-          }
+            @if (correctionDraft(); as correction) {
+              <fd-commitment-payment-correction-form
+                [draft]="correction"
+                (closed)="closeForm()"
+                (changed)="corrected($event)"
+              />
+            } @else if (paymentDraft(); as payment) {
+              <fd-commitment-payment-form
+                [draft]="payment"
+                (closed)="closeForm()"
+                (paid)="paid($event)"
+              />
+            } @else if (showForm()) {
+              <fd-commitment-form
+                [draft]="editDraft()"
+                (closed)="closeForm()"
+                (created)="created($event)"
+              />
+            } @else {
+              <div class="detail-panel" tabindex="-1" (keydown.escape)="clearDetail($event)">
+                @if (historyTarget() || revealTarget()) {
+                  <div class="history-return">
+                    <button type="button" (click)="returnPeriod()">
+                      <i class="pi pi-arrow-left" aria-hidden="true"></i> Voltar ao período
+                    </button>
+                  </div>
+                }
+                @if (selectedRows().length > 1) {
+                  <div
+                    class="selection-navigation"
+                    role="group"
+                    aria-label="Selecionar compromisso"
+                    (keydown)="itemKey($event)"
+                  >
+                    <span aria-live="polite"
+                      >{{ selectedIndex() + 1 }} de {{ selectedRows().length }}</span
+                    >
+                    @if (selectedRows().length > 1) {
+                      <button
+                        type="button"
+                        aria-label="Compromisso anterior"
+                        [disabled]="selectedIndex() === 0"
+                        (click)="moveItem(-1)"
+                      >
+                        <i class="pi pi-chevron-left" aria-hidden="true"></i>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Próximo compromisso"
+                        [disabled]="selectedIndex() === selectedRows().length - 1"
+                        (click)="moveItem(1)"
+                      >
+                        <i class="pi pi-chevron-right" aria-hidden="true"></i>
+                      </button>
+                    }
+                  </div>
+                }
+                <fd-commitment-detail
+                  [row]="selected()"
+                  [historicalSeries]="historyTarget() ? historySeries() : null"
+                  (historyRequested)="openHistory($event)"
+                  (editRequested)="edit($event)"
+                  (paymentRequested)="pay($event)"
+                  (correctionRequested)="correct($event)"
+                  [snapshot]="context.snapshot()!"
+                  [currency]="context.currencyMode()"
+                  [emptyMessage]="
+                    day()
+                      ? 'Nenhum compromisso neste dia e filtro.'
+                      : 'Selecione um dia ou uma pendência para consultar o compromisso.'
+                  "
+                />
+              </div>
+            }
+          </div>
         } @else {
           <section class="calendar" aria-label="Calendário de compromissos">
             <div class="calendar-heading">
-              <h2>Calendário</h2>
+              <div class="calendar-title">
+                <h2>Calendário</h2>
+                <div class="commitment-filters" role="group" aria-label="Situação dos compromissos">
+                  @for (option of filters; track option.value) {
+                    <button
+                      type="button"
+                      [attr.aria-pressed]="filter() === option.value"
+                      (click)="filter.set(option.value)"
+                    >
+                      {{ option.label }}
+                    </button>
+                  }
+                </div>
+              </div>
               <div class="interval-total">
                 <span
-                  >No intervalo · {{ value.periodRows.length }}
+                  >{{ value.periodRows.length }}
                   {{ value.periodRows.length === 1 ? 'item' : 'itens' }}</span
                 >
-                @for (total of periodTotal().values; track total.currency) {
-                  <strong>{{ money(total) }}</strong>
+                <div class="interval-amounts">
+                  @for (total of periodTotal().values; track total.currency) {
+                    <strong>{{ money(total) }}</strong>
+                  }
+                </div>
+                @if (hasForecasts()) {
+                  <small>Inclui valores previstos</small>
                 }
                 @if (periodTotal().unavailable) {
                   <small>Subtotal indisponível</small>
@@ -201,6 +206,22 @@
                   <small>Créditos {{ money(credit) }}</small>
                 }
               </div>
+              <button
+                type="button"
+                class="panel-focus"
+                [attr.aria-label]="
+                  layout.focused() === id ? 'Recolher calendário' : 'Expandir calendário'
+                "
+                [attr.aria-pressed]="layout.focused() === id"
+                (click)="toggleFocus(id)"
+              >
+                <i
+                  [class]="
+                    layout.focused() === id ? 'pi pi-window-minimize' : 'pi pi-window-maximize'
+                  "
+                  aria-hidden="true"
+                ></i>
+              </button>
             </div>
             <div class="calendar-navigation">
               <button

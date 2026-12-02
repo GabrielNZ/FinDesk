@@ -10,6 +10,8 @@ Registrar pagamento, no detalhe de um avulso manual do FinDesk, permite vincular
 
 Corrigir vínculo, no detalhe pago, troca a despesa associada ou remove a associação com confirmação, preservando saldo e gastos. A despesa permanece no extrato e pode ser excluída separadamente quando necessário. Ver [Correção do vínculo de pagamento](docs/financas/CORRECAO_PAGAMENTO_COMPROMISSO.md).
 
+Adicionar compromisso também oferece Mensal e Anual com valor fixo, primeiro vencimento e término opcional. A agenda acompanha a regra no período consultado, preservando o dia original após meses curtos. Valores previstos não alteram o saldo nem contam como pagamentos. Registrar pagamento e Corrigir vínculo atuam somente no vencimento escolhido das novas séries manuais. Ver [Cadastro de compromisso recorrente](docs/financas/COMPROMISSO_RECORRENTE.md).
+
 ## Instalar e executar
 
 O código e as ferramentas da aplicação ficam em `FinDesk-Project/`. A documentação e o contexto permanecem fora dela:

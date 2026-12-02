@@ -236,8 +236,62 @@ const currentSnapshot = shape({
   }),
 });
 
+const history = list(
+  shape({
+    nature: oneOf('observed'),
+    id: text,
+    dueOn: text,
+    amount: nullable(money),
+    paidOn: nullable(text),
+    origin,
+  }),
+);
+const seriesBase = {
+  id: text,
+  accountId: text,
+  destination: text,
+  categoryId: nullable(text),
+  frequency: oneOf('monthly', 'annual'),
+  origin,
+  priorHistory: history,
+};
+const recurringSnapshot = shape({
+  ...snapshotFields,
+  formatVersion: oneOf(5),
+  seedVersion: oneOf(6),
+  facts: shape({
+    ...refundFields,
+    commitments: list(
+      (value) =>
+        shape({ ...occurrenceFields, seriesId: nullable(text) })(value) ||
+        shape({
+          ...occurrenceFields,
+          seriesId: nullable(text),
+          destination: nullable(text),
+          categoryId: nullable(text),
+        })(value) ||
+        shape({
+          ...occurrenceFields,
+          nature: oneOf('planned'),
+          seriesId: text,
+          destination: nullable(text),
+          categoryId: nullable(text),
+        })(value),
+    ),
+    commitmentSeries: list(
+      (value) =>
+        shape(seriesBase)(value) ||
+        shape({
+          ...seriesBase,
+          destination: nullable(text),
+          schedule: shape({ name: text, firstOn: text, until: nullable(text), amount: money }),
+        })(value),
+    ),
+  }),
+});
 export const snapshotShape: Rule = (value) =>
   legacySnapshot(value) ||
   refundSnapshot(value) ||
   commitmentSnapshot(value) ||
-  currentSnapshot(value);
+  currentSnapshot(value) ||
+  recurringSnapshot(value);

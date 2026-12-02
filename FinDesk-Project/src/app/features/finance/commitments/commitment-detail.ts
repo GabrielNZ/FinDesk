@@ -10,6 +10,7 @@ import { cardInvoices, presentCardMoney } from '../../../../../application/card-
 import { commitmentInsight } from '../../../../../application/commitment-insight';
 import { editableCommitment } from '../../../../../application/commitment-editing';
 import { correctableCommitmentPayment } from '../../../../../application/commitment-payment-correction';
+import { payableCommitment } from '../../../../../application/commitment-series';
 import { invoiceVariation } from '../../../../../application/invoice-variation';
 import { DEMO_EXCHANGE_RATE } from '../../../../../fixtures/financas/demo';
 import type { Money } from '../../../../../domain/money';
@@ -33,7 +34,11 @@ export class CommitmentDetail {
   readonly correctionRequested = output<string>();
   readonly correctable = computed(() => {
     const item = this.row()?.occurrence;
-    return item && correctableCommitmentPayment(item) ? item.id : null;
+    return item && correctableCommitmentPayment(item, this.snapshot()) ? item.id : null;
+  });
+  readonly payable = computed(() => {
+    const item = this.row()?.occurrence;
+    return item && payableCommitment(this.snapshot(), item) ? item.id : null;
   });
   readonly editable = computed(() => {
     const occurrence = this.row()?.occurrence;

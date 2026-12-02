@@ -133,6 +133,10 @@ export const DEMO_MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 10,
+    sql: `CREATE TABLE commitment_series_requests (request_id TEXT PRIMARY KEY, series_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;`,
+  },
 ];
 export const PREFERENCE_MIGRATIONS: readonly Migration[] = [
   {

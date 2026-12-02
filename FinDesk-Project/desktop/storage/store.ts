@@ -72,6 +72,13 @@ import {
 } from '../../application/commitment-editing';
 import { parseCreateCommitment, planCommitment } from '../../application/commitment-creation';
 import {
+  parseCreateCommitmentSeries,
+  parsePayableCommitmentId,
+  payableCommitment,
+  payableSnapshot,
+  planCommitmentSeries,
+} from '../../application/commitment-series';
+import {
   commitmentPaymentCandidates,
   parseCommitmentPayment,
   planCommitmentPayment,
@@ -128,6 +135,50 @@ function transaction<T>(database: DatabaseSync, operation: () => T): T {
 export class DemoStore {
   private demo: DatabaseSync | undefined;
   private preferences: DatabaseSync | undefined;
+  createCommitmentSeries(value: unknown): CommitmentCreated {
+    let input;
+    try {
+      input = parseCreateCommitmentSeries(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    const [demo] = this.requireOpen(),
+      payload = JSON.stringify(input);
+    return transaction(demo, () => {
+      const snapshot = this.readDemo();
+      const prior = demo
+        .prepare('SELECT payload, series_id FROM commitment_series_requests WHERE request_id = ?')
+        .get(input.requestId);
+      if (prior) {
+        if (prior['payload'] !== payload) throw new StorageFailure('invalid-request');
+        const series = snapshot.facts.commitmentSeries?.find(
+          (item) => item.id === prior['series_id'],
+        );
+        if (!series?.schedule) throw new StorageFailure('corrupt');
+        return { commitmentId: `recurring:${series.id}:${series.schedule.firstOn}`, snapshot };
+      }
+      let result;
+      const id = randomUUID();
+      try {
+        result = planCommitmentSeries(snapshot, this.readCategories(), input, id);
+      } catch {
+        throw new StorageFailure('invalid-request');
+      }
+      validateSnapshot(result.snapshot);
+      if (
+        Number(
+          demo
+            .prepare('UPDATE demo_state SET payload = ? WHERE singleton = 1')
+            .run(JSON.stringify(result.snapshot)).changes,
+        ) !== 1
+      )
+        throw new StorageFailure('corrupt');
+      demo
+        .prepare('INSERT INTO commitment_series_requests VALUES (?, ?, ?)')
+        .run(input.requestId, id, payload);
+      return result;
+    });
+  }
 
   createCommitment(value: unknown): CommitmentCreated {
     let input;
@@ -173,17 +224,37 @@ export class DemoStore {
     });
   }
 
-  private commitmentEditDraft(id: string, correcting = false): CommitmentEditDraft {
-    const snapshot = this.readDemo();
+  private commitmentEditDraft(id: string, correcting = false, paying = false): CommitmentEditDraft {
+    const stored = this.readDemo();
+    let snapshot;
+    try {
+      snapshot = paying ? payableSnapshot(stored, id) : stored;
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
     const item = snapshot.facts.commitments?.find((row) => row.id === id);
-    if (!item || !(correcting ? correctableCommitmentPayment(item) : editableCommitment(item)))
+    if (
+      !item ||
+      !(correcting
+        ? correctableCommitmentPayment(item, snapshot)
+        : paying
+          ? payableCommitment(snapshot, item)
+          : editableCommitment(item))
+    )
       throw new StorageFailure('invalid-request');
     const revision = this.commitmentRevision(id);
     return {
       commitmentId: id,
       snapshot,
       token: createHash('sha256')
-        .update(JSON.stringify([item, revision, this.commitmentPaymentRevision(id)]))
+        .update(
+          JSON.stringify([
+            item,
+            revision,
+            this.commitmentPaymentRevision(id),
+            snapshot.facts.commitmentSeries?.find((series) => series.id === item.seriesId) ?? null,
+          ]),
+        )
         .digest('hex'),
     };
   }
@@ -276,7 +347,7 @@ export class DemoStore {
   }
 
   private commitmentPaymentDraft(id: string, correcting = false): CommitmentPaymentDraft {
-    const draft = this.commitmentEditDraft(id, correcting);
+    const draft = this.commitmentEditDraft(id, correcting, true);
     const categories = this.readCategories(),
       rules = this.getCategoryRules(),
       merchants = this.getMerchants();
@@ -320,7 +391,7 @@ export class DemoStore {
   getCommitmentPayment(value: unknown): CommitmentPaymentDraft {
     let id;
     try {
-      id = parseCommitmentEditId(value);
+      id = parsePayableCommitmentId(value);
     } catch {
       throw new StorageFailure('invalid-request');
     }
@@ -438,7 +509,7 @@ export class DemoStore {
   getCommitmentPaymentCorrection(value: unknown): CommitmentPaymentCorrectionDraft {
     let id;
     try {
-      id = parseCommitmentEditId(value);
+      id = parsePayableCommitmentId(value);
     } catch {
       throw new StorageFailure('invalid-request');
     }
@@ -627,7 +698,7 @@ export class DemoStore {
 
   info(): StorageInfo {
     this.requireOpen();
-    return { environment: 'demo', schemaVersion: 9 };
+    return { environment: 'demo', schemaVersion: 10 };
   }
 
   private requireOpen(): [DatabaseSync, DatabaseSync] {
@@ -684,6 +755,7 @@ export class DemoStore {
       demo.exec('DELETE FROM commitment_edits');
       demo.exec('DELETE FROM commitment_payments');
       demo.exec('DELETE FROM commitment_payment_changes');
+      demo.exec('DELETE FROM commitment_series_requests');
       demo.exec('DELETE FROM expense_trash');
       demo.exec('DELETE FROM expense_lifecycle_requests');
     });

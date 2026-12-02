@@ -38,6 +38,8 @@ import {
   parseCommitmentEditRequest,
   parseCommitmentPaymentRequest,
   parseCommitmentPaymentCorrectionRequest,
+  parseCommitmentSeriesRequest,
+  parseCommitmentPaymentRead,
   StorageFailure,
 } from './storage/contracts';
 import { storageDirectory } from './storage/paths';
@@ -200,6 +202,18 @@ async function start(): Promise<void> {
       return failure(error);
     }
   });
+  ipcMain.handle(STORAGE_CHANNELS.createCommitmentSeries, (event, ...args: unknown[]) => {
+    if (!trustedSender(event) || args.length !== 1)
+      return failure(new StorageFailure('invalid-request'));
+    try {
+      return (
+        storage?.createCommitmentSeries(parseCommitmentSeriesRequest(args[0])) ??
+        failure(new StorageFailure('unavailable'))
+      );
+    } catch (error) {
+      return failure(error);
+    }
+  });
   ipcMain.handle(STORAGE_CHANNELS.getCommitmentEdit, (event, ...args: unknown[]) => {
     if (!trustedSender(event) || args.length !== 1)
       return failure(new StorageFailure('invalid-request'));
@@ -217,7 +231,7 @@ async function start(): Promise<void> {
       return failure(new StorageFailure('invalid-request'));
     try {
       return (
-        storage?.getCommitmentPayment(parseCommitmentEditRead(args[0])) ??
+        storage?.getCommitmentPayment(parseCommitmentPaymentRead(args[0])) ??
         failure(new StorageFailure('unavailable'))
       );
     } catch (error) {
@@ -229,7 +243,7 @@ async function start(): Promise<void> {
       return failure(new StorageFailure('invalid-request'));
     try {
       return (
-        storage?.getCommitmentPaymentCorrection(parseCommitmentEditRead(args[0])) ??
+        storage?.getCommitmentPaymentCorrection(parseCommitmentPaymentRead(args[0])) ??
         failure(new StorageFailure('unavailable'))
       );
     } catch (error) {

@@ -1,5 +1,21 @@
 # F10a — Estrutura de Compromissos
 
+## Revisão D195 — solicitada em 02/12/2026
+
+**Aprovada em 02/12/2026**, junto da F10f, após os refinamentos abaixo. A resposta “Aprovado! Vamos para o proximo” autoriza commit/push pela política vigente. Relato de validação abaixo preserva o estado no momento da apresentação; situação atual em PROJECT_STATUS.
+
+Retirada também a etiqueta com data / Todos os dias exibida após selecionar um dia, por solicitação de Gabriel. A seleção continua destacada no calendário e pode ser desfeita clicando no mesmo dia; retorno por Escape preservado. Template/CSS revisados e build web passou.
+
+Ícones/imagens dos dias ficam sem fundo, inclusive no dia selecionado, conforme refinamento pedido por Gabriel na mesma data. Ajuste visual validado por revisão do CSS e build web.
+
+Refinamento solicitado na mesma data: retirar “No intervalo” e colocar a quantidade de itens à esquerda do total, na mesma linha, mantendo observações abaixo. Build web, formatação e fluxo Electron de composição/adaptação passaram; capturas ampla/estreita inspecionadas.
+
+Gabriel pediu Restaurar layout no extremo direito, filtros de situação junto ao título Calendário e substituição dos modos Detalhes/Calendário/Lado a lado por expansão em cada card. Reafirmou calendário maior à esquerda; padrão existente de 8/4 colunas mantido, com organização salva e adaptação estreita preservadas. Remoto conferido igual ao local em `5fffbae`, sem commits novos para baixar.
+
+Critérios: dois cards na abertura inclusive com preferência antiga list/calendar; conservar período e layouts salvos. Botões por card reutilizam foco temporário com retorno/Escape e sem persistir tamanho/posição. Selecionar dia/pendência no calendário ampliado mostra novamente o detalhe à direita. Filtros permanecem exclusivos e recortam os mesmos dados, com acesso por teclado e quebra na largura estreita. Restaurar mantém confirmação em dois cliques. Sem alteração financeira; F10f continua aguardando aprovação junto desta revisão.
+
+Resultado: implementado e pronto para revisão. Altura natural acompanha o conjunto botão/formulário no card direito. Tipos/templates, lint, formatação pertinente, build web e os dez fluxos Electron de Compromissos atendidos nas rodadas pertinentes; dois fluxos de composição/foco/legado passaram novamente após o último ajuste. Capturas ampla/estreita inspecionadas. Dados, período e layouts salvos preservados; abertura normal atualizada sem teste no perfil habitual. Estado/limites/aprovação em PROJECT_STATUS; sem commit/push desta revisão.
+
 ## Revisão D182 — solicitada em 28/11/2026
 
 Calendário maior à esquerda, card de informações à direita com a hierarquia da Fatura. Sem tabela/linhas como apresentação principal; pendências anteriores em pequenos cards. Direção solicitada diretamente, substituindo a composição de D180. Padrão proposto dentro dessa direção: calendário 8 colunas/detalhe 4, mesma capacidade de arraste/resize/foco e quebra vertical sem gravar a apresentação estreita. Preservar ajustes já salvos; o novo padrão vale sem layout e ao restaurar explicitamente.

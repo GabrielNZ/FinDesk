@@ -6,6 +6,9 @@
     <p>{{ account().name }} · Vencimento {{ date(item().dueOn) }}</p>
   </div>
   <fieldset [disabled]="busy()">
+    @if (item().nature === 'planned') {
+      <p>Pagamento somente deste vencimento. Os outros meses seguem previstos.</p>
+    }
     <div class="payment-modes" role="group" aria-label="Como registrar o pagamento">
       <button
         type="button"

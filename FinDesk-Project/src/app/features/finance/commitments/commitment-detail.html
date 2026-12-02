@@ -23,12 +23,16 @@
       <h3>{{ value.name }}</h3>
     }
     <strong class="commitment-value">{{ money(shown()) }}</strong>
-    @if (editable(); as id) {
+    @if (payable(); as id) {
       <button type="button" class="register-payment" (click)="paymentRequested.emit(id)">
         <i class="pi pi-check" aria-hidden="true"></i> Registrar pagamento
       </button>
     }
-    @if (value.occurrence?.origin?.sourceId === 'findesk-manual-commitment' && value.payment) {
+    @if (
+      (value.occurrence?.origin?.sourceId === 'findesk-manual-commitment' ||
+        value.occurrence?.origin?.sourceId === 'findesk-manual-series') &&
+      value.payment
+    ) {
       <p class="value-note payment-date">Pago em {{ date(value.payment.on) }}</p>
     }
     @if (correctable(); as id) {
@@ -39,6 +43,9 @@
       >
         <i class="pi pi-pencil" aria-hidden="true"></i> Corrigir vínculo
       </button>
+    }
+    @if (value.planned) {
+      <p class="value-note planned-note">Valor previsto pela recorrência</p>
     }
     @if (historicalSeries()) {
       <p class="value-note">Registro histórico · {{ date(value.dueOn) }}</p>
@@ -96,7 +103,11 @@
     </dl>
     @if (!historicalSeries()) {
       <div class="variation-section">
-        <span>Variação em relação ao último registro</span>
+        <span>{{
+          value.planned
+            ? 'Valor previsto em relação ao último pagamento'
+            : 'Variação em relação ao último registro'
+        }}</span>
         @if (variation(); as change) {
           @if (change.value; as difference) {
             <strong

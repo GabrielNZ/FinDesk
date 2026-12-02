@@ -66,6 +66,15 @@ button:focus-visible {
   gap: 8px;
   margin-top: 6px;
 }
+.frequency-choices {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.frequency-choices button[aria-pressed='true'] {
+  border-color: var(--fd-accent);
+  background: #a9c8b522;
+}
 button {
   padding: 9px 12px;
   border: 1px solid var(--fd-border);

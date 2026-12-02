@@ -4,7 +4,8 @@ import type { DemoSnapshot } from '../shared/storage-api';
 import type { RegisterCommitmentPayment } from '../shared/commitments';
 import type { CategoryState } from '../shared/categories';
 import type { MerchantCatalogue, CreateExpense } from '../shared/expenses';
-import { editableCommitment, parseCommitmentEditId } from './commitment-editing';
+import { parseCommitmentEditId } from './commitment-editing';
+import { parsePayableCommitmentId, payableCommitment } from './commitment-series';
 import { planExpense } from './expenses';
 
 export function parseCommitmentPayment(value: unknown): RegisterCommitmentPayment {
@@ -17,7 +18,7 @@ export function parseCommitmentPayment(value: unknown): RegisterCommitmentPaymen
     throw new Error('Registro de pagamento inválido.');
   const data = value as RegisterCommitmentPayment;
   const requestId = parseCommitmentEditId(data.requestId),
-    commitmentId = parseCommitmentEditId(data.commitmentId);
+    commitmentId = parsePayableCommitmentId(data.commitmentId);
   if (typeof data.expectedToken !== 'string' || !/^[0-9a-f]{64}$/u.test(data.expectedToken))
     throw new Error('Versão inválida.');
   const identifier = (id: unknown): id is string =>
@@ -52,7 +53,7 @@ export function parseCommitmentPayment(value: unknown): RegisterCommitmentPaymen
 
 export function commitmentPaymentCandidates(snapshot: DemoSnapshot, id: string) {
   const item = snapshot.facts.commitments?.find((row) => row.id === id);
-  if (!item || !editableCommitment(item))
+  if (!item || !payableCommitment(snapshot, item))
     throw new Error('Compromisso indisponível para pagamento.');
   const account = snapshot.facts.accounts.find((row) => row.id === item.accountId)!;
   const used = new Set(snapshot.facts.commitments?.map((row) => row.paymentMovementId));

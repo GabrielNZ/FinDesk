@@ -8,6 +8,31 @@
     }}
   </p>
   <fieldset [disabled]="busy()">
+    @if (!draft()) {
+      <div class="frequency-choices" role="group" aria-label="Frequência do compromisso">
+        <button
+          type="button"
+          [attr.aria-pressed]="frequency() === 'once'"
+          (click)="frequency.set('once')"
+        >
+          Avulso
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="frequency() === 'monthly'"
+          (click)="frequency.set('monthly')"
+        >
+          Mensal
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="frequency() === 'annual'"
+          (click)="frequency.set('annual')"
+        >
+          Anual
+        </button>
+      </div>
+    }
     <label
       >Nome<input
         name="name"
@@ -28,14 +53,31 @@
           (ngModelChange)="amount.set($event)"
       /></label>
       <label
-        >Vencimento<input
+        >{{ frequency() === 'once' ? 'Vencimento' : 'Primeiro vencimento'
+        }}<input
           name="dueOn"
           type="date"
           required
+          [attr.min]="frequency() === 'once' ? null : context.snapshot()!.asOf"
           [ngModel]="dueOn()"
           (ngModelChange)="dueOn.set($event)"
       /></label>
     </div>
+    @if (frequency() !== 'once') {
+      <label
+        >Término <span>opcional · inclusive</span
+        ><input
+          name="until"
+          type="date"
+          [min]="dueOn()"
+          [ngModel]="until()"
+          (ngModelChange)="until.set($event)"
+      /></label>
+      <p class="schedule-preview">
+        Próximos vencimentos previstos: {{ datePreview().join(' · ') || 'Confira as datas.'
+        }}<br />Sem ajuste de dias úteis. A agenda não altera o saldo nem registra pagamentos.
+      </p>
+    }
     <label
       >Conta<select name="account" [ngModel]="accountId()" (ngModelChange)="accountId.set($event)">
         @for (account of accounts(); track account.id) {

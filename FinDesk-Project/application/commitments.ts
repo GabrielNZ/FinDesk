@@ -5,10 +5,12 @@ import { sumMoney, type Currency, type ExchangeRate, type Money } from '../domai
 import type { DemoSnapshot, FinancePreferences } from '../shared/storage-api';
 import { ALL_ACCOUNTS } from './finance-context';
 import { cardInvoices, presentCardMoney } from './card-invoices';
+import { projectedCommitments } from './commitment-series';
 
 export type CommitmentFilter = 'all' | 'upcoming' | 'overdue' | 'paid';
 export type CommitmentStatus = Exclude<CommitmentFilter, 'all'> | 'credit';
 export interface CommitmentRow {
+  readonly planned?: boolean;
   readonly id: string;
   readonly name: string;
   readonly accountId: string;
@@ -63,12 +65,16 @@ export function commitments(
         : dueOn < snapshot.asOf
           ? 'overdue'
           : 'upcoming';
-  const rows: CommitmentRow[] = (snapshot.facts.commitments ?? [])
+  const rows: CommitmentRow[] = [
+    ...(snapshot.facts.commitments ?? []),
+    ...projectedCommitments(snapshot, range),
+  ]
     .filter((row) => accountId === ALL_ACCOUNTS || row.accountId === accountId)
     .map((row) => {
       const payment = snapshot.facts.movements.find((m) => m.id === row.paymentMovementId) ?? null;
       return {
         id: `bill:${row.id}`,
+        planned: row.nature === 'planned' && payment === null,
         name: row.name,
         accountId: row.accountId,
         dueOn: row.dueOn,

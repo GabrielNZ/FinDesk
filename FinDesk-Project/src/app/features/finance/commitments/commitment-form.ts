@@ -10,7 +10,8 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { civilDate } from '../../../../../domain/civil-date';
+import { civilDate, monthlyCivilDate } from '../../../../../domain/civil-date';
+import { parseCreateCommitmentSeries } from '../../../../../application/commitment-series';
 import { parseExpenseAmount } from '../../../../../application/expenses';
 import { parseCreateCommitment } from '../../../../../application/commitment-creation';
 import { parseEditCommitment } from '../../../../../application/commitment-editing';
@@ -20,6 +21,7 @@ import type {
   CreateCommitment,
   EditCommitment,
   CommitmentEditDraft,
+  CreateCommitmentSeries,
 } from '../../../../../shared/commitments';
 
 @Component({
@@ -45,6 +47,33 @@ export class CommitmentForm {
   readonly destination = signal('');
   readonly categoryId = signal<string | null>(null);
   readonly busy = signal(false);
+  readonly frequency = signal<'once' | 'monthly' | 'annual'>('once');
+  readonly until = signal('');
+  readonly datePreview = computed(() => {
+    if (this.frequency() === 'once') return [];
+    try {
+      const first = civilDate(this.dueOn()),
+        until = this.until() ? civilDate(this.until()) : null;
+      const base = Number(first.slice(0, 4)) * 12 + Number(first.slice(5, 7)) - 1;
+      const result: string[] = [];
+      for (let index = 0; index < 3; index++) {
+        const month = base + index * (this.frequency() === 'annual' ? 12 : 1),
+          year = Math.floor(month / 12);
+        if (year > 9999) break;
+        const on = monthlyCivilDate(
+          civilDate(
+            `${String(year).padStart(4, '0')}-${String((month % 12) + 1).padStart(2, '0')}-01`,
+          ),
+          Number(first.slice(8, 10)),
+        );
+        if (until && on > until) break;
+        result.push(on.split('-').reverse().join('/'));
+      }
+      return result;
+    } catch {
+      return [];
+    }
+  });
   readonly error = signal<string | null>(null);
   private attempt: { input: string; requestId: string } | null = null;
   readonly accounts = computed(() => {
@@ -88,7 +117,7 @@ export class CommitmentForm {
   async save() {
     if (this.busy()) return;
     this.error.set(null);
-    let input: CreateCommitment | EditCommitment;
+    let input: CreateCommitment | EditCommitment | CreateCommitmentSeries;
     try {
       const base = {
         accountId: this.accountId(),
@@ -98,7 +127,7 @@ export class CommitmentForm {
         destination: this.destination().trim() || null,
         categoryId: this.categoryId(),
       };
-      const serialized = JSON.stringify(base);
+      const serialized = JSON.stringify([base, this.frequency(), this.until()]);
       if (this.attempt?.input !== serialized)
         this.attempt = { input: serialized, requestId: crypto.randomUUID() };
       const draft = this.draft();
@@ -109,7 +138,23 @@ export class CommitmentForm {
             commitmentId: draft.commitmentId,
             expectedToken: draft.token,
           })
-        : parseCreateCommitment({ ...base, requestId: this.attempt.requestId });
+        : this.frequency() !== 'once'
+          ? parseCreateCommitmentSeries({
+              requestId: this.attempt.requestId,
+              accountId: base.accountId,
+              name: base.name,
+              amountMinor: base.amountMinor,
+              categoryId: base.categoryId,
+              destination: base.destination,
+              firstOn: base.dueOn,
+              until: this.until() ? civilDate(this.until()) : null,
+              frequency: this.frequency(),
+            })
+          : parseCreateCommitment({ ...base, requestId: this.attempt.requestId });
+      if ('firstOn' in input && input.firstOn < this.context.snapshot()!.asOf)
+        throw new Error(
+          'O primeiro vencimento deve começar na referência da demonstração ou depois.',
+        );
     } catch (cause) {
       this.error.set(cause instanceof Error ? cause.message : 'Revise os campos.');
       return;
@@ -117,9 +162,11 @@ export class CommitmentForm {
     this.busy.set(true);
     try {
       const result =
-        'commitmentId' in input
-          ? await window.finDesk!.storage.editCommitment(parseEditCommitment(input))
-          : await window.finDesk!.storage.createCommitment(input);
+        'firstOn' in input
+          ? await window.finDesk!.storage.createCommitmentSeries(parseCreateCommitmentSeries(input))
+          : 'commitmentId' in input
+            ? await window.finDesk!.storage.editCommitment(parseEditCommitment(input))
+            : await window.finDesk!.storage.createCommitment(input);
       if (!result.ok) throw new Error(result.error.message);
       this.context.snapshot.set(result.value.snapshot);
       this.created.emit(result.value.commitmentId);

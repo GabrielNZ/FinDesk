@@ -17,6 +17,9 @@ try {
       id = request.id;
       let value: unknown;
       switch (request.operation) {
+        case 'create-commitment-series':
+          value = store.createCommitmentSeries(request.payload);
+          break;
         case 'read-commitment-payment-correction':
           value = store.getCommitmentPaymentCorrection(request.payload);
           break;

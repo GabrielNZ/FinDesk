@@ -19,6 +19,11 @@ export interface CreateCommitment {
   readonly destination: string | null;
   readonly categoryId: string | null;
 }
+export interface CreateCommitmentSeries extends Omit<CreateCommitment, 'dueOn'> {
+  readonly firstOn: CivilDate;
+  readonly until: CivilDate | null;
+  readonly frequency: 'monthly' | 'annual';
+}
 
 export interface CommitmentCreated {
   readonly commitmentId: string;

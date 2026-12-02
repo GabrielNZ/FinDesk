@@ -18,6 +18,7 @@ import { CommitmentDetail } from './commitment-detail';
 import { CommitmentForm } from './commitment-form';
 import { CommitmentPaymentForm } from './commitment-payment-form';
 import { CommitmentPaymentCorrectionForm } from './commitment-payment-correction-form';
+import { scheduledCommitment } from '../../../../../application/commitment-series';
 import { CategoryStore } from '../statement/category-store.service';
 import { commitmentPeriod } from '../../../../../application/commitment-period';
 import {
@@ -71,6 +72,7 @@ export class CommitmentPage {
   readonly layout = inject(CardLayoutState);
   readonly catalogue = inject(CategoryStore);
   private readonly calendarGrid = viewChild<ElementRef<HTMLElement>>('calendarGrid');
+  private readonly board = viewChild(CardBoard);
   readonly daySlots = signal(4);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -120,11 +122,6 @@ export class CommitmentPage {
     { value: 'overdue' as const, label: 'Vencidos' },
     { value: 'paid' as const, label: 'Pagos' },
   ];
-  readonly views = [
-    { value: 'list' as const, label: 'Detalhes' },
-    { value: 'calendar' as const, label: 'Calendário' },
-    { value: 'split' as const, label: 'Lado a lado' },
-  ];
   private readonly periodMode = computed(() => this.preferences().period);
   readonly range = computed(() => {
     const snapshot = this.context.snapshot();
@@ -154,7 +151,7 @@ export class CommitmentPage {
     if (!series || !record || !account) return null;
     return {
       id: `history:${record.id}`,
-      name: series.destination,
+      name: series.destination ?? series.schedule?.name ?? 'Compromisso',
       accountId: series.accountId,
       dueOn: record.dueOn,
       amount: record.amount,
@@ -221,6 +218,9 @@ export class CommitmentPage {
     Math.min(this.itemIndex(), Math.max(0, this.selectedRows().length - 1)),
   );
   readonly selected = computed(() => this.selectedRows()[this.selectedIndex()] ?? null);
+  readonly hasForecasts = computed(
+    () => this.query()?.periodRows.some((row) => row.planned) ?? false,
+  );
   readonly previousTotal = computed(() =>
     commitmentTotals(
       this.query()?.previous ?? [],
@@ -249,7 +249,7 @@ export class CommitmentPage {
     );
   }
   status(row: CommitmentRow) {
-    return commitmentStatus(row, this.context.snapshot()!.asOf);
+    return `${commitmentStatus(row, this.context.snapshot()!.asOf)}${row.planned ? ' · Previsto' : ''}`;
   }
   dayRows(on: CivilDate): readonly CommitmentRow[] {
     if (this.revealTarget()) return this.revealedRow()?.dueOn === on ? [this.revealedRow()!] : [];
@@ -297,19 +297,6 @@ export class CommitmentPage {
         this.cells().find((cell) => cell.enabled)?.on,
       ].find((date) => this.cells().some((cell) => cell.on === date && cell.enabled)) ?? null,
   );
-  readonly only = computed(() =>
-    this.historyTarget() ||
-    this.revealTarget() ||
-    this.showForm() ||
-    this.paymentDraft() ||
-    this.correctionDraft()
-      ? null
-      : this.preferences().view === 'list'
-        ? ('commitment-agenda' as const)
-        : this.preferences().view === 'calendar'
-          ? ('commitment-calendar' as const)
-          : null,
-  );
   constructor() {
     void this.load();
     if (!this.catalogue.value()) void this.catalogue.load();
@@ -346,13 +333,13 @@ export class CommitmentPage {
         this.error.set(result.error.message);
         return;
       }
-      this.preferences.set(parseCommitmentPreferences(result.value));
+      this.preferences.set({ ...parseCommitmentPreferences(result.value), view: 'split' });
       this.ready.set(true);
     } catch {
       this.error.set('Não foi possível carregar as preferências de Compromissos.');
     }
   }
-  save(change: Partial<Pick<CommitmentPreferences, 'view' | 'period'>>) {
+  save(change: Partial<Pick<CommitmentPreferences, 'period'>>) {
     const next = parseCommitmentPreferences({ ...this.preferences(), ...change });
     this.preferences.set(next);
     this.layout.focused.set(null);
@@ -379,25 +366,11 @@ export class CommitmentPage {
         }).format(new Date(`${month}T12:00:00Z`))
       : '';
   }
-  viewKey(event: KeyboardEvent, view: CommitmentPreferences['view']) {
-    const index = this.views.findIndex((option) => option.value === view);
-    const next =
-      event.key === 'ArrowRight'
-        ? Math.min(index + 1, this.views.length - 1)
-        : event.key === 'ArrowLeft'
-          ? Math.max(index - 1, 0)
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? this.views.length - 1
-              : null;
-    if (next === null) return;
-    event.preventDefault();
-    event.stopPropagation();
-    this.save({ view: this.views[next]!.value });
-    const buttons =
-      this.element.nativeElement.querySelectorAll<HTMLButtonElement>('.view-options button');
-    buttons[next]?.focus({ preventScroll: true });
+  toggleFocus(id: 'commitment-calendar' | 'commitment-agenda') {
+    this.board()?.toggleFocus(id);
+  }
+  private revealDetails() {
+    if (this.layout.focused() === 'commitment-calendar') this.toggleFocus('commitment-calendar');
   }
   canMove(offset: number) {
     if (this.historyTarget() || this.revealTarget()) return false;
@@ -420,13 +393,13 @@ export class CommitmentPage {
     this.pendingId.set(null);
     this.itemIndex.set(0);
     this.day.set(this.day() === on ? null : on);
-    if (this.preferences().view === 'calendar') this.save({ view: 'split' });
+    this.revealDetails();
   }
   selectPending(row: CommitmentRow) {
     this.day.set(null);
     this.itemIndex.set(0);
     this.pendingId.set(row.id);
-    if (this.preferences().view === 'calendar') this.save({ view: 'split' });
+    this.revealDetails();
   }
   clear() {
     this.day.set(null);
@@ -434,6 +407,7 @@ export class CommitmentPage {
     this.itemIndex.set(0);
   }
   clearDetail(event: Event) {
+    if (this.layout.focused()) return;
     if (this.historyTarget() || this.revealTarget()) {
       event.preventDefault();
       event.stopPropagation();
@@ -448,12 +422,6 @@ export class CommitmentPage {
     this.clear();
     afterNextRender(
       () => {
-        if (this.preferences().view === 'list') {
-          const views =
-            this.element.nativeElement.querySelectorAll<HTMLButtonElement>('.view-options button');
-          views[1]?.focus({ preventScroll: true });
-          return;
-        }
         Array.from(
           this.element.nativeElement.querySelectorAll<HTMLButtonElement>(
             '[data-calendar-date], [data-pending-id]',
@@ -474,6 +442,16 @@ export class CommitmentPage {
     const series = this.context
       .snapshot()
       ?.facts.commitmentSeries?.find((item) => item.id === row?.occurrence?.seriesId);
+    if (series?.schedule) {
+      const previous = this.context
+        .snapshot()
+        ?.facts.commitments?.find(
+          (item) =>
+            item.seriesId === series.id && item.dueOn === dueOn && item.paymentMovementId !== null,
+        );
+      if (previous) this.openSaved(previous.id);
+      return;
+    }
     if (!series || !series.priorHistory.some((item) => item.dueOn === dueOn) || !this.month())
       return;
     this.historyTarget.set({ seriesId: series.id, dueOn, returnMonth: this.month()! });
@@ -502,6 +480,7 @@ export class CommitmentPage {
     );
   }
   add() {
+    this.revealDetails();
     this.editDraft.set(null);
     this.editError.set(null);
     this.editReturn = null;
@@ -641,7 +620,9 @@ export class CommitmentPage {
     this.editDraft.set(null);
     this.editReturn = null;
     if (editing && this.revealTarget()) this.returnPeriod();
-    const row = this.context.snapshot()!.facts.commitments!.find((item) => item.id === id);
+    const row =
+      this.context.snapshot()!.facts.commitments!.find((item) => item.id === id) ??
+      scheduledCommitment(this.context.snapshot()!, id);
     if (!row) return;
     const matching = this.query()?.periodRows.find((item) => item.id === `bill:${id}`);
     afterNextRender(
@@ -661,7 +642,7 @@ export class CommitmentPage {
     this.month.set(calendarMonth(row.dueOn).start);
     this.day.set(row.dueOn);
     this.itemIndex.set(this.query()?.rows.findIndex((item) => item.id === `bill:${id}`) ?? 0);
-    if (this.preferences().view === 'calendar') this.save({ view: 'split' });
+    this.revealDetails();
   }
   closeForm() {
     const editing = this.editDraft() !== null;
@@ -698,9 +679,16 @@ export class CommitmentPage {
     );
   }
   openSaved(id: string) {
-    const row = this.context.snapshot()?.facts.commitments?.find((item) => item.id === id);
+    const snapshot = this.context.snapshot();
+    const row =
+      snapshot?.facts.commitments?.find((item) => item.id === id) ??
+      (snapshot ? scheduledCommitment(snapshot, id) : null);
     if (!row || !this.month()) return;
-    this.revealTarget.set({ id, dueOn: row.dueOn, returnMonth: this.month()! });
+    this.revealTarget.set({
+      id,
+      dueOn: row.dueOn,
+      returnMonth: this.revealTarget()?.returnMonth ?? this.month()!,
+    });
     this.month.set(calendarMonth(row.dueOn).start);
     this.calendarFocus.set(row.dueOn);
     this.saveNotice.set(null);

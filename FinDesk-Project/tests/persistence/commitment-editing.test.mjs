@@ -187,7 +187,7 @@ test('F10c: migra esquema 6 sem regravar fatos; primeiro edit guarda pedido anti
   store.close();
   const db = new DatabaseSync(join(root, 'demo.sqlite'));
   db.exec(
-    'DROP TABLE commitment_payment_changes; DROP TABLE commitment_payments; DROP TABLE commitment_requests; DROP TABLE commitment_edits; PRAGMA user_version = 6',
+    'DROP TABLE commitment_series_requests; DROP TABLE commitment_payment_changes; DROP TABLE commitment_payments; DROP TABLE commitment_requests; DROP TABLE commitment_edits; PRAGMA user_version = 6',
   );
   db.close();
   store = new DemoStore(root);

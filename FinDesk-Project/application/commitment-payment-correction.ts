@@ -4,10 +4,16 @@ import type { DemoSnapshot } from '../shared/storage-api';
 import type { CorrectCommitmentPayment } from '../shared/commitments';
 import { editableCommitment, parseCommitmentEditId } from './commitment-editing';
 import { commitmentPaymentCandidates } from './commitment-payment';
+import { isScheduledCommitment, parsePayableCommitmentId } from './commitment-series';
 
-export function correctableCommitmentPayment(item: CommitmentOccurrence): boolean {
+export function correctableCommitmentPayment(
+  item: CommitmentOccurrence,
+  snapshot?: DemoSnapshot,
+): boolean {
   return (
-    item.paymentMovementId !== null && editableCommitment({ ...item, paymentMovementId: null })
+    item.paymentMovementId !== null &&
+    (editableCommitment({ ...item, paymentMovementId: null }) ||
+      (!!snapshot && isScheduledCommitment(snapshot, item)))
   );
 }
 export function parseCommitmentPaymentCorrection(value: unknown): CorrectCommitmentPayment {
@@ -20,7 +26,7 @@ export function parseCommitmentPaymentCorrection(value: unknown): CorrectCommitm
     throw new Error('Correção inválida.');
   const data = value as CorrectCommitmentPayment;
   const requestId = parseCommitmentEditId(data.requestId),
-    commitmentId = parseCommitmentEditId(data.commitmentId);
+    commitmentId = parsePayableCommitmentId(data.commitmentId);
   if (typeof data.expectedToken !== 'string' || !/^[0-9a-f]{64}$/u.test(data.expectedToken))
     throw new Error('Versão inválida.');
   const correction = data.correction;
@@ -51,7 +57,7 @@ export function parseCommitmentPaymentCorrection(value: unknown): CorrectCommitm
 }
 export function commitmentPaymentCorrectionCandidates(snapshot: DemoSnapshot, id: string) {
   const item = snapshot.facts.commitments?.find((row) => row.id === id);
-  if (!item || !correctableCommitmentPayment(item))
+  if (!item || !correctableCommitmentPayment(item, snapshot))
     throw new Error('Vínculo indisponível para correção.');
   const unlinked: DemoSnapshot = {
     ...snapshot,

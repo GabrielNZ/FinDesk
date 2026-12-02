@@ -15,7 +15,8 @@ export interface CommitmentInsight {
 /** D184: série explícita, registro anterior observado e contagem com evidência de pagamento. */
 export function commitmentInsight(snapshot: DemoSnapshot, row: CommitmentRow): CommitmentInsight {
   validateFacts(snapshot.facts);
-  const occurrence = snapshot.facts.commitments?.find((item) => item.id === row.occurrence?.id);
+  const occurrence =
+    snapshot.facts.commitments?.find((item) => item.id === row.occurrence?.id) ?? row.occurrence;
   const series =
     snapshot.facts.commitmentSeries?.find((item) => item.id === occurrence?.seriesId) ?? null;
   const base: CommitmentInsight = {
@@ -38,7 +39,16 @@ export function commitmentInsight(snapshot: DemoSnapshot, row: CommitmentRow): C
         (movement) => movement.id === item.paymentMovementId && movement.on <= snapshot.asOf,
       ),
     ).length;
-  const records = [...series.priorHistory, ...occurrences];
+  const records = [
+    ...series.priorHistory,
+    ...occurrences.filter(
+      (item) =>
+        !series.schedule ||
+        snapshot.facts.movements.some(
+          (movement) => movement.id === item.paymentMovementId && movement.on <= snapshot.asOf,
+        ),
+    ),
+  ];
   if (records.filter((item) => item.dueOn === row.dueOn).length > 1)
     return { ...base, paymentCount, unavailable: 'ambiguous' };
   const previousDate = records
