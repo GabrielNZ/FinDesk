@@ -278,6 +278,24 @@ export function validateFacts(facts: FinanceFacts): void {
       )
         throw new RangeError('Término inválido.');
       const seen = new Set<string>();
+      const pauses = item.management.pauses ?? [];
+      if (pauses.length > 1000) throw new RangeError('Histórico de pausas inválido.');
+      for (let index = 0; index < pauses.length; index++) {
+        const pause = pauses[index]!,
+          previous = pauses[index - 1];
+        if (
+          !scheduledReference(scheduledId(pause.id, pause.from)) ||
+          seen.has(pause.id) ||
+          pause.from < account.openingOn ||
+          (item.schedule.until !== null && pause.from > item.schedule.until) ||
+          (pause.until !== null &&
+            (civilDate(pause.until) < pause.from ||
+              (item.schedule.until !== null && pause.until > item.schedule.until))) ||
+          (previous && (previous.until === null || previous.until > pause.from))
+        )
+          throw new RangeError('Intervalo de pausa inválido.');
+        seen.add(pause.id);
+      }
       for (const revision of item.management.revisions) {
         money(revision.amount.minorUnits, revision.amount.currency);
         if (

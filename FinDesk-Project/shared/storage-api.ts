@@ -34,7 +34,7 @@ import type {
 } from './expenses';
 
 export interface DemoSnapshot {
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 6;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   readonly seedId: 'demo-financas-v1';
   readonly seedVersion: 1 | 2 | 3 | 4 | 5 | 6;
   readonly asOf: CivilDate;

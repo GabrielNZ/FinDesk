@@ -7,7 +7,11 @@
             ? 'Alterar próximos vencimentos'
             : mode() === 'end'
               ? 'Encerrar recorrência'
-              : fields()!.name
+              : mode() === 'pause'
+                ? 'Pausar previsões'
+                : mode() === 'resume'
+                  ? 'Retomar previsões'
+                  : fields()!.name
           : 'Recorrências'
       }}
     </h2>
@@ -75,6 +79,16 @@
         }}
       </p>
       <div class="series-actions">
+        @if (canPause()) {
+          <button type="button" (click)="begin('pause')" [disabled]="busy()">
+            Pausar previsões
+          </button>
+        }
+        @if (canResume()) {
+          <button type="button" (click)="begin('resume')" [disabled]="busy()">
+            Retomar previsões
+          </button>
+        }
         <button type="button" (click)="begin('edit')" [disabled]="busy() || !nextOn()">
           Alterar próximos vencimentos
         </button>
@@ -86,6 +100,26 @@
           Encerrar recorrência
         </button>
       </div>
+      @if (pauseLabel(selected); as label) {
+        <p class="pause-note">{{ label }}</p>
+      }
+      @if (selected.management?.pauses?.length) {
+        <section class="series-history" aria-label="Histórico de pausas">
+          <h3>Pausas registradas</h3>
+          @for (pause of selected.management!.pauses!; track pause.id) {
+            <p>
+              {{ date(pause.from) }} ·
+              {{
+                pause.until === pause.from
+                  ? 'Pausa desfeita'
+                  : pause.until
+                    ? 'Retomada em ' + date(pause.until!)
+                    : 'Sem retomada registrada'
+              }}
+            </p>
+          }
+        </section>
+      }
       @if (selected.management?.revisions?.length) {
         <section class="series-history" aria-label="Alterações da recorrência">
           <h3>Vigências registradas</h3>
@@ -161,7 +195,7 @@
             </div>
           </fieldset>
         </form>
-      } @else {
+      } @else if (mode() === 'end') {
         <form (ngSubmit)="requestEnd()">
           <fieldset [disabled]="busy()">
             <label
@@ -200,6 +234,66 @@
             }
           </fieldset>
         </form>
+      } @else {
+        <form (ngSubmit)="requestPause()">
+          <fieldset [disabled]="busy()">
+            <label
+              >{{ mode() === 'pause' ? 'Pausar a partir de' : 'Retomar a partir de'
+              }}<input
+                name="seriesPauseOn"
+                type="date"
+                required
+                [min]="pauseMin()"
+                [attr.max]="cutoff()"
+                [ngModel]="from()"
+                (ngModelChange)="from.set($event)"
+                [readonly]="confirming()"
+            /></label>
+            <p>
+              {{
+                mode() === 'pause'
+                  ? 'Novas previsões deixam de aparecer a partir dessa data, até você registrar a retomada.'
+                  : 'A agenda volta ao dia original a partir dessa data, pelo valor vigente. Os meses pausados não são acumulados.'
+              }}
+            </p>
+            <p>
+              Compromissos registrados, pendências anteriores e pagamentos são preservados. A ação
+              só altera o acompanhamento no FinDesk.
+            </p>
+            @if (pausePreview(); as preview) {
+              @if (preview.next; as next) {
+                <p>Próximo vencimento previsto após a ação: {{ date(next) }}</p>
+              } @else if (!preview.error) {
+                <p>Sem novos vencimentos previstos a partir da pausa.</p>
+              }
+            }
+            @if (confirming()) {
+              <section
+                class="end-confirmation pause-confirmation"
+                role="group"
+                [attr.aria-label]="mode() === 'pause' ? 'Confirmar pausa' : 'Confirmar retomada'"
+              >
+                <h3 tabindex="-1">
+                  {{ mode() === 'pause' ? 'Pausar' : 'Retomar' }} as previsões a partir de
+                  {{ date(civilDateFrom()) }}?
+                </h3>
+                <div class="form-actions">
+                  <button type="button" (click)="cancel()">Voltar</button
+                  ><button type="button" (click)="save()">
+                    {{ mode() === 'pause' ? 'Confirmar pausa' : 'Confirmar retomada' }}
+                  </button>
+                </div>
+              </section>
+            } @else {
+              <div class="form-actions">
+                <button type="button" (click)="cancel()">Cancelar</button
+                ><button type="submit">
+                  {{ mode() === 'pause' ? 'Revisar pausa' : 'Revisar retomada' }}
+                </button>
+              </div>
+            }
+          </fieldset>
+        </form>
       }
     }
   } @else {
@@ -219,6 +313,9 @@
                 ? 'Previsões até ' + date(entry.schedule!.until!)
                 : 'Sem término informado'
           }}</small>
+          @if (pauseLabel(entry); as label) {
+            <small class="pause-note">{{ label }}</small>
+          }
         </button>
       } @empty {
         <p>Nenhuma recorrência manual nesta conta. Use Adicionar compromisso para cadastrar.</p>

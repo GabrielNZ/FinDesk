@@ -18,9 +18,11 @@ import type { CivilDate } from '../../../../../domain/civil-date';
 import type { CommitmentSeries } from '../../../../../domain/finance-facts';
 import type { DemoSnapshot, FinancePreferences } from '../../../../../shared/storage-api';
 import { CategoryStore } from '../statement/category-store.service';
+import { CommitmentHistoryChartComponent } from './commitment-history-chart';
 
 @Component({
   selector: 'fd-commitment-detail',
+  imports: [CommitmentHistoryChartComponent],
   templateUrl: './commitment-detail.html',
   styleUrl: './commitment-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

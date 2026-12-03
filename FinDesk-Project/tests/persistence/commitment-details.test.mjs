@@ -95,7 +95,7 @@ test('contratos históricos inválidos ou futuros preservam o payload sem reset'
   try {
     for (const change of [
       (s) => {
-        s.formatVersion = 7;
+        s.formatVersion = 8;
       },
       (s) => {
         s.asOf = '2026-01-01';

@@ -173,7 +173,7 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
   try {
     const data = record(value);
     if (
-      ![1, 2, 3, 4, 5, 6].includes(data['formatVersion'] as number) ||
+      ![1, 2, 3, 4, 5, 6, 7].includes(data['formatVersion'] as number) ||
       data['seedId'] !== 'demo-financas-v1' ||
       ![1, 2, 3, 4, 5, 6].includes(data['seedVersion'] as number) ||
       data['timezone'] !== 'America/Sao_Paulo'
@@ -193,9 +193,9 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
       'subscriptions',
       'coverage',
     ];
-    if ([2, 3, 4, 5, 6].includes(data['formatVersion'] as number)) names.push('cardRefunds');
-    if ([3, 4, 5, 6].includes(data['formatVersion'] as number)) names.push('commitments');
-    if ([4, 5, 6].includes(data['formatVersion'] as number)) names.push('commitmentSeries');
+    if ([2, 3, 4, 5, 6, 7].includes(data['formatVersion'] as number)) names.push('cardRefunds');
+    if ([3, 4, 5, 6, 7].includes(data['formatVersion'] as number)) names.push('commitments');
+    if ([4, 5, 6, 7].includes(data['formatVersion'] as number)) names.push('commitmentSeries');
     if (Object.keys(facts).sort().join(',') !== names.sort().join(','))
       throw new StorageFailure('corrupt');
     for (const name of names) if (!Array.isArray(facts[name])) throw new StorageFailure('corrupt');

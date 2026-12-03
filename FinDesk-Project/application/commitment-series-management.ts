@@ -1,5 +1,9 @@
 import { civilDate } from '../domain/civil-date';
-import { MANUAL_SERIES_SOURCE, scheduledDueOn } from '../domain/commitment-schedule';
+import {
+  MANUAL_SERIES_SOURCE,
+  nextScheduledOn,
+  scheduledDueOn,
+} from '../domain/commitment-schedule';
 import type { CommitmentSeries } from '../domain/finance-facts';
 import { money } from '../domain/money';
 import type { DemoSnapshot } from '../shared/storage-api';
@@ -34,6 +38,16 @@ export function parseSeriesChange(value: unknown): ChangeCommitmentSeries {
   const change = data.change;
   if (!change || typeof change !== 'object' || Array.isArray(change))
     throw new Error('Alteração inválida.');
+  if (
+    (change.mode === 'pause' || change.mode === 'resume') &&
+    Object.keys(change).sort().join(',') === 'from,mode'
+  )
+    return {
+      requestId,
+      seriesId,
+      expectedToken: data.expectedToken,
+      change: { mode: change.mode, from: civilDate(change.from) },
+    };
   if (change.mode === 'end' && Object.keys(change).sort().join(',') === 'mode,until')
     return {
       requestId,
@@ -88,9 +102,13 @@ export function planSeriesChange(
       throw new Error('Confira o término. A recorrência não pode ser reaberta nesta etapa.');
     next = {
       ...series,
-      management: { revisions: series.management?.revisions ?? [], endedOn: change.until },
+      management: {
+        ...series.management,
+        revisions: series.management?.revisions ?? [],
+        endedOn: change.until,
+      },
     };
-  } else {
+  } else if (change.mode === 'edit') {
     if (
       change.from < snapshot.asOf ||
       scheduledDueOn(series, change.from) !== change.from ||
@@ -102,6 +120,7 @@ export function planSeriesChange(
     next = {
       ...series,
       management: {
+        ...series.management,
         endedOn: series.management?.endedOn ?? null,
         revisions: [
           ...(series.management?.revisions ?? []),
@@ -116,10 +135,52 @@ export function planSeriesChange(
         ],
       },
     };
+  } else {
+    const pauses = series.management?.pauses ?? [],
+      last = pauses.at(-1);
+    if (
+      series.management?.endedOn ||
+      change.from < snapshot.asOf ||
+      (series.schedule!.until !== null && change.from > series.schedule!.until)
+    )
+      throw new Error('Confira a data. Uma recorrência encerrada não pode ser retomada.');
+    if (change.mode === 'pause') {
+      if (
+        pauses.length >= 1000 ||
+        (last && (last.until === null || change.from < last.until)) ||
+        !nextScheduledOn(series, change.from)
+      )
+        throw new Error(
+          'Escolha uma data após a retomada anterior e com vencimento futuro vigente.',
+        );
+      next = {
+        ...series,
+        management: {
+          endedOn: null,
+          revisions: series.management?.revisions ?? [],
+          pauses: [...pauses, { id: input.requestId, from: change.from, until: null }],
+        },
+      };
+    } else {
+      if (!last || last.until !== null || change.from < last.from)
+        throw new Error('Escolha uma retomada igual ou posterior ao início da pausa aberta.');
+      next = {
+        ...series,
+        management: {
+          ...series.management!,
+          pauses: pauses.map((pause) =>
+            pause.id === last.id ? { ...pause, until: change.from } : pause,
+          ),
+        },
+      };
+      if (!nextScheduledOn(next, change.from))
+        throw new Error('Não há vencimento vigente após essa retomada. Confira o término.');
+    }
   }
   return {
     ...snapshot,
-    formatVersion: 6,
+    formatVersion:
+      change.mode === 'pause' || change.mode === 'resume' || snapshot.formatVersion === 7 ? 7 : 6,
     facts: {
       ...snapshot.facts,
       commitmentSeries: snapshot.facts.commitmentSeries!.map((item) =>

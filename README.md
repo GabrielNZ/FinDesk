@@ -14,6 +14,10 @@ Adicionar compromisso também oferece Mensal e Anual com valor fixo, primeiro ve
 
 Recorrências, em Compromissos, reúne as séries manuais no painel direito, inclusive encerradas. Gerenciar recorrência no detalhe permite alterar nome, valor fixo, destino e categoria a partir de um vencimento escolhido, ou encerrar previsões com confirmação. Pagamentos e registros anteriores preservam suas regras/valores; remover vínculo mantém o compromisso registrado e a despesa. Ver [Gestão de recorrência](docs/financas/GESTAO_RECORRENCIA.md).
 
+Pausar previsões e Retomar previsões, no painel de gestão, permitem escolher a data e confirmar o efeito. Os meses pausados não são acumulados; a agenda retorna ao dia e valor vigentes. Pendências e compromissos registrados ficam preservados. Ver [Pausa e retomada de recorrência](docs/financas/PAUSA_RECORRENCIA.md).
+
+O detalhe de um compromisso com série identificada inclui histórico de pagamentos: Acumulado / Por pagamento, com dica por mouse/teclado e todo histórico conhecido. Lacunas continuam sinalizadas; previsões e pendências não entram na soma. Ver [Histórico visual do compromisso](docs/financas/HISTORICO_VISUAL_COMPROMISSO.md). Estado de revisão das entregas em [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 ## Instalar e executar
 
 O código e as ferramentas da aplicação ficam em `FinDesk-Project/`. A documentação e o contexto permanecem fora dela:

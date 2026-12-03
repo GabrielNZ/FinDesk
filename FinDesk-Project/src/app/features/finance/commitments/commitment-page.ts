@@ -20,6 +20,7 @@ import { CommitmentPaymentForm } from './commitment-payment-form';
 import { CommitmentPaymentCorrectionForm } from './commitment-payment-correction-form';
 import { CommitmentSeriesManager } from './commitment-series-manager';
 import { scheduledCommitment } from '../../../../../application/commitment-series';
+import { commitmentHistoryChart } from '../../../../../application/commitment-history-chart';
 import { CategoryStore } from '../statement/category-store.service';
 import { commitmentPeriod } from '../../../../../application/commitment-period';
 import {
@@ -222,6 +223,24 @@ export class CommitmentPage {
     Math.min(this.itemIndex(), Math.max(0, this.selectedRows().length - 1)),
   );
   readonly selected = computed(() => this.selectedRows()[this.selectedIndex()] ?? null);
+  readonly compactDetail = computed(() => {
+    if (
+      this.managerId() !== undefined ||
+      this.showForm() ||
+      this.paymentDraft() ||
+      this.correctionDraft()
+    )
+      return false;
+    const row = this.selected(),
+      snapshot = this.context.snapshot();
+    if (!row || !snapshot) return false;
+    const seriesId = this.historyTarget()?.seriesId ?? row.occurrence?.seriesId;
+    return (
+      !seriesId ||
+      commitmentHistoryChart(snapshot, seriesId, this.context.currencyMode(), DEMO_EXCHANGE_RATE)
+        .status !== 'ready'
+    );
+  });
   readonly hasForecasts = computed(
     () => this.query()?.periodRows.some((row) => row.planned) ?? false,
   );

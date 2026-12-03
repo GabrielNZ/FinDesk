@@ -1,0 +1,147 @@
+<section
+  class="history-chart"
+  aria-label="Histórico de pagamentos do compromisso"
+  data-card-interactive
+>
+  <header>
+    <h4>Pagamentos registrados</h4>
+    <div class="chart-modes" role="group" aria-label="Visualização do histórico">
+      <button
+        type="button"
+        [attr.aria-pressed]="mode() === 'cumulative'"
+        (click)="choose('cumulative')"
+      >
+        Acumulado
+      </button>
+      <button type="button" [attr.aria-pressed]="mode() === 'payment'" (click)="choose('payment')">
+        Por pagamento
+      </button>
+    </div>
+  </header>
+  @if (data().status === 'ready') {
+    <div class="chart-summary">
+      <div>
+        <span>{{ mode() === 'cumulative' ? 'Acumulado registrado' : 'Valor por pagamento' }}</span
+        ><strong>{{ money(summary()!) }}</strong>
+      </div>
+      <small
+        >{{ data().count }} {{ data().count === 1 ? 'pagamento' : 'pagamentos' }} ·
+        {{ date(data().range!.start) }} — {{ date(data().range!.end) }}</small
+      >
+    </div>
+    <figure
+      tabindex="0"
+      role="group"
+      aria-label="Gráfico de pagamentos; setas consultam registros"
+      (keydown)="key($event)"
+      (pointerleave)="clear()"
+      (focusout)="clear()"
+    >
+      <div class="plot-grid">
+        <div class="y-axis" aria-hidden="true" [style.height.px]="height()">
+          @for (tick of plot().ticks; track tick.y) {
+            <span [style.top.%]="tick.y" [attr.title]="money(tick.value)">{{
+              axisMoney(tick.value)
+            }}</span>
+          }
+        </div>
+        <div class="plot-column">
+          <div #surface class="chart-surface" [style.height.px]="height()">
+            <svg
+              viewBox="0 0 300 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              (pointermove)="move($event)"
+            >
+              <path class="grid-lines" d="M4 8H296M4 50H296M4 92H296" />
+              @for (band of plot().gaps; track band.range.start) {
+                <rect
+                  class="gap-band"
+                  [attr.x]="band.x"
+                  y="8"
+                  [attr.width]="band.width"
+                  height="84"
+                />
+              }
+              @if (plot().area) {
+                <path class="history-area" [attr.d]="plot().area" />
+              }
+              @if (data().count > 1) {
+                <path class="history-line" [attr.d]="plot().path" />
+              }
+              @for (point of plot().points; track $index) {
+                <ellipse
+                  class="record-point"
+                  [attr.cx]="point.x"
+                  [attr.cy]="point.y"
+                  [attr.rx]="(1.7 * 300) / width()"
+                  [attr.ry]="(1.7 * 100) / height()"
+                />
+              }
+              @if (active(); as current) {
+                <path class="crosshair" [attr.d]="'M' + current.x + ' 8V92'" />
+                <ellipse
+                  class="active-point"
+                  [attr.cx]="current.x"
+                  [attr.cy]="current.y"
+                  [attr.rx]="(3.3 * 300) / width()"
+                  [attr.ry]="(3.3 * 100) / height()"
+                />
+              }
+            </svg>
+            @if (selected(); as day) {
+              <div #tip class="history-tooltip" popover="manual" role="tooltip">
+                <div class="tooltip-heading">
+                  <strong
+                    >{{ date(day.on) }} · {{ day.payments.length }}
+                    {{ day.payments.length === 1 ? 'pagamento' : 'pagamentos' }}</strong
+                  >
+                  <strong class="tooltip-total">{{ money(day.cumulative) }}</strong>
+                </div>
+                @if (gap()) {
+                  <span class="gap-label"
+                    >Sem registros: {{ date(gap()!.start) }} — {{ date(gap()!.end) }}</span
+                  >
+                }
+                @for (item of tooltipPayments(); track item.id) {
+                  <p>
+                    <b>{{ money(item.amount) }}</b> · venc. {{ date(item.dueOn) }}
+                    @if (item.amount.currency !== item.original.currency) {
+                      <small>Original: {{ money(item.original) }}</small>
+                    }
+                  </p>
+                }
+                @if (day.payments.length > tooltipPayments().length) {
+                  <small
+                    >Mais {{ day.payments.length - tooltipPayments().length }} pagamentos nesta
+                    data</small
+                  >
+                }
+              </div>
+            }
+          </div>
+          <div class="x-axis" aria-hidden="true">
+            @for (label of plot().labels; track label.on) {
+              <span [style.left.%]="label.x / 3" [class.first]="$first" [class.last]="$last">{{
+                month(label.on)
+              }}</span>
+            }
+          </div>
+        </div>
+      </div>
+      <p class="visually-hidden" role="status">{{ description() }}</p>
+    </figure>
+  } @else {
+    <p class="history-empty">
+      {{
+        data().status === 'empty'
+          ? 'Sem pagamentos registrados nesta série.'
+          : data().status === 'missing-value'
+            ? 'Há pagamento sem valor informado. Acumulado indisponível.'
+            : data().status === 'conversion'
+              ? 'Conversão do histórico indisponível.'
+              : 'Não foi possível calcular o histórico com precisão.'
+      }}
+    </p>
+  }
+</section>

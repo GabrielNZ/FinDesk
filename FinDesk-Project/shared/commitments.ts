@@ -48,7 +48,8 @@ export interface ChangeCommitmentSeries {
         readonly destination: string | null;
         readonly categoryId: string | null;
       }
-    | { readonly mode: 'end'; readonly until: CivilDate };
+    | { readonly mode: 'end'; readonly until: CivilDate }
+    | { readonly mode: 'pause' | 'resume'; readonly from: CivilDate };
 }
 export interface CommitmentSeriesChanged extends CommitmentSeriesDraft {
   readonly replayed: boolean;

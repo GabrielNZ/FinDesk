@@ -77,7 +77,10 @@
       <p role="alert">{{ editError() }}</p>
     }
     @if (query(); as value) {
-      <fd-card-board [content]="content" />
+      <fd-card-board
+        [content]="content"
+        [compactCards]="compactDetail() ? ['commitment-agenda'] : []"
+      />
       <ng-template #content let-id>
         @if (id === 'commitment-agenda') {
           <div class="agenda-content">

@@ -11,6 +11,426 @@ import { join, resolve, dirname, basename } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { CivilDate } from '../../domain/civil-date';
 
+test('F10i: histórico conhecido, dica móvel, teclado, moeda e adaptação sem escrita', async () => {
+  test.setTimeout(90_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(profile);
+    app = launched.app;
+    const page = launched.page,
+      parent = page.locator('fd-commitment-page');
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const baseline = await page.evaluate(async () => ({
+      demo: await window.finDesk!.storage.getDemo(),
+      layout: await window.finDesk!.storage.getCommitmentCardsLayout(),
+    }));
+    await parent.locator('[data-calendar-date="2026-10-15"]').click();
+    const info = parent.locator('fd-commitment-detail'),
+      chart = info.locator('fd-commitment-history-chart');
+    const panel = parent.locator('[data-card-id="commitment-agenda"]');
+    await expect(chart.locator('.chart-summary strong')).toHaveText('R$ 1.030,00');
+    await expect(chart).toContainText('10 pagamentos · 15/11/2025 — 15/10/2026');
+    await expect(chart.locator('.gap-band')).toHaveCount(1);
+    const plot = chart.locator('svg');
+    await plot.scrollIntoViewIfNeeded();
+    const box = (await plot.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.5);
+    const tip = chart.getByRole('tooltip');
+    await expect(tip).toBeVisible();
+    const first = (await tip.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.8, box.y + 5);
+    await expect(tip).toContainText('Sem registros: 01/08/2026 — 30/09/2026');
+    await expect(tip).toHaveAttribute('popover', 'manual');
+    await expect.poll(() => tip.evaluate((node) => node.matches(':popover-open'))).toBe(true);
+    await page.screenshot({ path: 'test-results/f10i-tooltip-wide.png' });
+    await expect.poll(async () => (await tip.boundingBox())!.x).toBeGreaterThan(first.x);
+    expect(
+      await tip.evaluate((node) => {
+        const tip = node.getBoundingClientRect(),
+          reference = node
+            .closest('fd-commitment-history-chart')!
+            .querySelector('.active-point')!
+            .getBoundingClientRect();
+        return (
+          tip.left >= 7 &&
+          tip.right <= document.documentElement.clientWidth - 7 &&
+          tip.top >= 7 &&
+          Math.abs(tip.bottom - (reference.top + reference.height / 2 - 14)) < 1 &&
+          getComputedStyle(node).position === 'fixed'
+        );
+      }),
+    ).toBe(true);
+    const floating = (await tip.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.8, box.y + 35);
+    await expect.poll(async () => (await tip.boundingBox())!.y).toBeCloseTo(floating.y, 0);
+    await page.mouse.move(box.x + box.width - 1, box.y + 5);
+    await expect
+      .poll(() =>
+        tip.evaluate(
+          (node) => node.getBoundingClientRect().right <= document.documentElement.clientWidth - 7,
+        ),
+      )
+      .toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(tip).toHaveCount(0);
+    await chart.locator('figure').focus();
+    await page.keyboard.press('Home');
+    await expect(tip).toContainText('15/11/2025');
+    await page.keyboard.press('End');
+    await expect(tip).toContainText('15/10/2026');
+    await expect(tip).toContainText('R$ 1.030,00');
+    await chart.locator('figure').dispatchEvent('pointerleave');
+    await expect(tip).toHaveCount(0);
+    await page.keyboard.press('Home');
+    await expect(tip).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tip).toHaveCount(0);
+    await expect(info.locator('.commitment-value')).toHaveText('R$ 120,00');
+    await panel.screenshot({ path: 'test-results/f10i-cumulative-wide.png' });
+    await chart.getByRole('button', { name: 'Por pagamento', exact: true }).click();
+    await expect(chart.locator('.chart-summary strong')).toHaveText('R$ 120,00');
+    await expect(chart.locator('.history-area')).toHaveCount(0);
+    await chart.locator('figure').focus();
+    await page.keyboard.press('Home');
+    await expect(chart.locator('.chart-summary strong')).toHaveText('R$ 100,00');
+    await page.screenshot({ path: 'test-results/f10i-tooltip-payment.png' });
+    await choose(page, 'Moeda', 'USD');
+    await expect(chart.locator('.chart-summary strong')).toHaveText('US$ 24,00');
+    await chart.getByRole('button', { name: 'Acumulado', exact: true }).click();
+    await expect(chart.locator('.chart-summary strong')).toHaveText('US$ 206,00');
+    await choose(page, 'Moeda', 'original');
+    const compactHeight = await chart
+      .locator('.chart-surface')
+      .evaluate((node) => node.clientHeight);
+    await info.getByRole('button', { name: 'Expandir detalhes', exact: true }).click();
+    await expect(
+      info.getByRole('button', { name: 'Recolher detalhes', exact: true }),
+    ).toBeVisible();
+    await info.getByRole('button', { name: 'Recolher detalhes', exact: true }).click();
+    await expect
+      .poll(() => chart.locator('.chart-surface').evaluate((node) => node.clientHeight))
+      .toBe(compactHeight);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 950));
+    await expect
+      .poll(() =>
+        panel
+          .locator('.card-content')
+          .evaluate(
+            (node) =>
+              node.scrollHeight <= node.clientHeight + 2 &&
+              getComputedStyle(node).overflowY === 'visible',
+          ),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        chart.evaluate(
+          (node) =>
+            node.getBoundingClientRect().right <=
+            node.closest('.card-shell')!.getBoundingClientRect().right + 1,
+        ),
+      )
+      .toBe(true);
+    await panel.screenshot({ path: 'test-results/f10i-cumulative-narrow.png' });
+    await chart.getByRole('button', { name: 'Por pagamento', exact: true }).click();
+    await panel.screenshot({ path: 'test-results/f10i-payment-narrow.png' });
+    await plot.scrollIntoViewIfNeeded();
+    const narrow = (await plot.boundingBox())!;
+    await page.mouse.move(narrow.x + narrow.width / 2, narrow.y + 20);
+    await expect(tip).toBeVisible();
+    await page.mouse.wheel(0, -80);
+    await expect(tip).toHaveCount(0);
+    await plot.scrollIntoViewIfNeeded();
+    const beforeResize = (await plot.boundingBox())!;
+    await page.mouse.move(beforeResize.x + beforeResize.width / 2, beforeResize.y + 20);
+    await expect(tip).toBeVisible();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1000, 950));
+    await expect(tip).toHaveCount(0);
+    await parent.locator('[data-pending-id="bill:commitment-previous-demo"]').click();
+    await expect(chart).toHaveCount(0);
+    const after = await page.evaluate(async () => ({
+      demo: await window.finDesk!.storage.getDemo(),
+      layout: await window.finDesk!.storage.getCommitmentCardsLayout(),
+    }));
+    expect(after).toEqual(baseline);
+    expect(errors).toEqual([]);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F10i: resize cresce e diminui o gráfico sem reter altura do foco temporário', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(profile);
+    app = launched.app;
+    const page = launched.page,
+      parent = page.locator('fd-commitment-page');
+    await parent.locator('[data-calendar-date="2026-10-15"]').click();
+    const chart = parent.locator('fd-commitment-history-chart');
+    const initial = await chart.locator('.chart-surface').evaluate((node) => node.clientHeight);
+    const handle = parent.locator('[data-resize-id="commitment-agenda"]');
+    await handle.focus();
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('ArrowDown');
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    }
+    await expect
+      .poll(() => chart.locator('.chart-surface').evaluate((node) => node.clientHeight))
+      .toBeGreaterThan(initial + 50);
+    const point = chart.locator('.record-point').first();
+    const box = (await point.boundingBox())!;
+    expect(Math.abs(box.width - box.height)).toBeLessThan(0.1);
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('ArrowUp');
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    }
+    await expect
+      .poll(() => chart.locator('.chart-surface').evaluate((node) => node.clientHeight))
+      .toBe(initial);
+    await expect(chart.locator('.chart-summary strong')).toHaveText('R$ 1.030,00');
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F10i: gráfico alinha ao calendário, ausência compacta sem gravar e resize manual preservado', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(profile);
+    app = launched.app;
+    const page = launched.page,
+      parent = page.locator('fd-commitment-page');
+    const calendar = parent.locator('[data-card-id="commitment-calendar"]');
+    const panel = parent.locator('[data-card-id="commitment-agenda"]');
+    const baseline = await page.evaluate(async () => ({
+      demo: await window.finDesk!.storage.getDemo(),
+      layout: await window.finDesk!.storage.getCommitmentCardsLayout(),
+    }));
+    await parent.locator('[data-calendar-date="2026-10-15"]').click();
+    await expect
+      .poll(async () =>
+        Math.abs((await calendar.boundingBox())!.height - (await panel.boundingBox())!.height),
+      )
+      .toBeLessThan(2);
+    await expect(panel).not.toContainText('Há intervalos sem registros');
+    await panel.screenshot({ path: 'test-results/f10i-height-with-chart.png' });
+    await parent.locator('[data-calendar-date="2026-10-10"]').click();
+    await expect(panel.locator('.commitment-value')).toHaveText('R$ 260,00');
+    await expect.poll(async () => (await panel.boundingBox())!.height).toBeLessThan(380);
+    await panel.screenshot({ path: 'test-results/f10i-height-without-chart.png' });
+    expect(
+      await page.evaluate(async () => ({
+        demo: await window.finDesk!.storage.getDemo(),
+        layout: await window.finDesk!.storage.getCommitmentCardsLayout(),
+      })),
+    ).toEqual(baseline);
+    const initialHeight = (await panel.boundingBox())!.height;
+    const handle = panel.locator('.resize-handle');
+    const corner = (await handle.boundingBox())!;
+    await page.mouse.move(corner.x + corner.width - 4, corner.y + corner.height - 4);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + corner.width - 4, corner.y + corner.height + 46, { steps: 4 });
+    await expect
+      .poll(async () => (await panel.boundingBox())!.height)
+      .toBeGreaterThan(initialHeight + 30);
+    expect((await panel.boundingBox())!.height).toBeLessThan(initialHeight + 70);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await panel.boundingBox())!.height)
+      .toBeCloseTo(initialHeight, 0);
+    await handle.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect
+      .poll(async () => (await panel.boundingBox())!.height)
+      .toBeGreaterThan(initialHeight + 10);
+    const adjusted = (await panel.boundingBox())!.height;
+    await parent.locator('[data-calendar-date="2026-10-15"]').click();
+    await expect(panel.locator('fd-commitment-history-chart')).toBeVisible();
+    await parent.locator('[data-calendar-date="2026-10-10"]').click();
+    await expect.poll(async () => (await panel.boundingBox())!.height).toBeCloseTo(adjusted, 0);
+    expect(await page.evaluate(() => window.finDesk!.storage.getDemo())).toEqual(baseline.demo);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+async function pauseScenario(page: Page) {
+  const initial = await page.evaluate(async () => {
+    const made = await window.finDesk!.storage.createCommitmentSeries({
+      requestId: crypto.randomUUID(),
+      accountId: 'demo-a',
+      name: 'Recorrência para pausar',
+      amountMinor: 90000,
+      firstOn: '2026-11-05' as CivilDate,
+      until: null,
+      frequency: 'monthly',
+      destination: 'Destino fictício',
+      categoryId: 'casa',
+    });
+    if (!made.ok) throw new Error(made.error.message);
+    const id = made.value.snapshot.facts.commitmentSeries!.at(-1)!.id;
+    const draft = await window.finDesk!.storage.getCommitmentPayment(`recurring:${id}:2026-12-05`);
+    if (!draft.ok) throw new Error(draft.error.message);
+    const paid = await window.finDesk!.storage.registerCommitmentPayment({
+      requestId: crypto.randomUUID(),
+      commitmentId: draft.value.commitmentId,
+      expectedToken: draft.value.token,
+      payment: { mode: 'new', on: '2026-10-29' as CivilDate, categoryId: 'casa' },
+    });
+    if (!paid.ok) throw new Error(paid.error.message);
+    return { id, snapshot: paid.value.snapshot };
+  });
+  await page.reload();
+  await page.locator('.manage-series-list').click();
+  await page
+    .locator('fd-commitment-series-manager')
+    .getByRole('button', { name: /Recorrência para pausar/ })
+    .click();
+  return initial;
+}
+
+test('F10h: data/confirmar, erro preserva campo, pausa/retomada sem acúmulo e painel estreito', async () => {
+  test.setTimeout(120_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(profile);
+    app = launched.app;
+    const page = launched.page,
+      parent = page.locator('fd-commitment-page'),
+      manager = parent.locator('fd-commitment-series-manager');
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const initial = await pauseScenario(page);
+    await manager.getByRole('button', { name: 'Pausar previsões', exact: true }).click();
+    await expect(manager.locator('[name="seriesPauseOn"]')).toBeFocused();
+    await expect(manager.locator('[name="seriesPauseOn"]')).toHaveAttribute('min', '2026-10-29');
+    await manager.locator('[name="seriesPauseOn"]').fill('2026-11-01');
+    await manager.getByRole('button', { name: 'Revisar pausa', exact: true }).click();
+    await expect(manager.locator('.pause-confirmation h3')).toBeFocused();
+    const panel = parent.locator('[data-card-id="commitment-agenda"]');
+    await panel.screenshot({ path: 'test-results/f10h-pause-wide.png' });
+    await page.keyboard.press('Escape');
+    await expect(manager.locator('[name="seriesPauseOn"]')).toBeFocused();
+    expect(await page.evaluate(() => window.finDesk!.storage.getDemo())).toEqual({
+      ok: true,
+      value: initial.snapshot,
+    });
+    await manager.getByRole('button', { name: 'Revisar pausa', exact: true }).click();
+    const db = new DatabaseSync(join(profile, 'storage', 'demo.sqlite'));
+    try {
+      db.exec(
+        "CREATE TRIGGER fail_pause_ui BEFORE INSERT ON commitment_series_changes BEGIN SELECT RAISE(ABORT,'falha simulada'); END",
+      );
+      await manager.getByRole('button', { name: 'Confirmar pausa', exact: true }).click();
+      await expect(manager.getByRole('alert')).toBeVisible();
+      await expect(manager.locator('[name="seriesPauseOn"]')).toHaveValue('2026-11-01');
+      db.exec('DROP TRIGGER fail_pause_ui');
+    } finally {
+      db.close();
+    }
+    await manager.getByRole('button', { name: 'Confirmar pausa', exact: true }).click();
+    await expect(manager.getByRole('status')).toContainText('Pausa registrada');
+    await expect(manager.locator('.pause-note')).toContainText('Pausa programada: 01/11/2026');
+    await manager.getByRole('button', { name: 'Retomar previsões', exact: true }).click();
+    await manager.locator('[name="seriesPauseOn"]').fill('2027-02-01');
+    await expect(manager).toContainText('Próximo vencimento previsto após a ação: 05/02/2027');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 950));
+    await expect
+      .poll(() =>
+        manager.evaluate((node) => {
+          const box = node.getBoundingClientRect(),
+            card = node.closest('.card-shell')!.getBoundingClientRect();
+          return box.bottom <= card.bottom + 1 && box.right <= card.right + 1;
+        }),
+      )
+      .toBe(true);
+    await manager.getByRole('button', { name: 'Revisar retomada', exact: true }).click();
+    await panel.screenshot({ path: 'test-results/f10h-resume-narrow.png' });
+    await manager.getByRole('button', { name: 'Confirmar retomada', exact: true }).click();
+    await expect(manager.getByRole('status')).toContainText('Retomada registrada');
+    const after = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    if (!after.ok) throw new Error(after.error.message);
+    expect(after.value.facts.movements).toEqual(initial.snapshot.facts.movements);
+    expect(after.value.facts.commitments).toEqual(initial.snapshot.facts.commitments);
+    await manager.getByRole('button', { name: 'Ver todas as recorrências', exact: true }).click();
+    await expect(manager.locator('.series-entry')).toContainText('retomada em 01/02/2027');
+    await panel.screenshot({ path: 'test-results/f10h-catalogue.png' });
+    expect(errors).toEqual([]);
+    await app.close();
+    app = undefined;
+    const reopened = await launch(profile);
+    app = reopened.app;
+    await reopened.page.locator('.manage-series-list').click();
+    await expect(reopened.page.locator('.series-entry')).toContainText('retomada em 01/02/2027');
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F10h: desfazer pausa futura e encerrar pausada preserva pago e remoção de vínculo', async () => {
+  test.setTimeout(120_000);
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(profile);
+    app = launched.app;
+    const page = launched.page,
+      parent = page.locator('fd-commitment-page'),
+      manager = parent.locator('fd-commitment-series-manager');
+    const initial = await pauseScenario(page);
+    await manager.getByRole('button', { name: 'Pausar previsões', exact: true }).click();
+    await manager.locator('[name="seriesPauseOn"]').fill('2026-11-01');
+    await manager.getByRole('button', { name: 'Revisar pausa', exact: true }).click();
+    await manager.getByRole('button', { name: 'Confirmar pausa', exact: true }).click();
+    await manager.getByRole('button', { name: 'Retomar previsões', exact: true }).click();
+    await expect(manager.locator('[name="seriesPauseOn"]')).toHaveValue('2026-11-01');
+    await manager.getByRole('button', { name: 'Revisar retomada', exact: true }).click();
+    await manager.getByRole('button', { name: 'Confirmar retomada', exact: true }).click();
+    await expect(manager.locator('.pause-note')).toContainText('Pausa desfeita em 01/11/2026');
+    await manager.getByRole('button', { name: 'Pausar previsões', exact: true }).click();
+    await manager.locator('[name="seriesPauseOn"]').fill('2026-11-01');
+    await manager.getByRole('button', { name: 'Revisar pausa', exact: true }).click();
+    await manager.getByRole('button', { name: 'Confirmar pausa', exact: true }).click();
+    await manager.getByRole('button', { name: 'Encerrar recorrência', exact: true }).click();
+    await manager.locator('[name="seriesUntil"]').fill('2026-11-30');
+    await manager.getByRole('button', { name: 'Revisar encerramento', exact: true }).click();
+    await manager.getByRole('button', { name: 'Confirmar encerramento', exact: true }).click();
+    await expect(
+      manager.getByRole('button', { name: 'Retomar previsões', exact: true }),
+    ).toHaveCount(0);
+    await manager.getByRole('button', { name: 'Fechar recorrências', exact: true }).click();
+    await expect(parent.locator('.manage-series-list')).toBeFocused();
+    await page.getByRole('button', { name: 'Expandir seleção do mês', exact: true }).click();
+    await page.getByRole('button', { name: 'Próximo mês', exact: true }).click();
+    await page.getByRole('button', { name: 'Próximo mês', exact: true }).click();
+    await parent.locator('[data-calendar-date="2026-12-05"]').click();
+    const info = parent.locator('fd-commitment-detail');
+    await expect(info.locator('.status')).toHaveText('Pago');
+    await info.getByRole('button', { name: 'Corrigir vínculo', exact: true }).click();
+    const correction = parent.locator('fd-commitment-payment-correction-form');
+    await correction.getByRole('button', { name: 'Remover vínculo', exact: true }).click();
+    await correction.getByRole('button', { name: 'Confirmar remoção', exact: true }).click();
+    await expect(info.locator('.commitment-value')).toHaveText('R$ 900,00');
+    await expect(info).toContainText('Valor registrado para este vencimento');
+    const after = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(after.ok && after.value.facts.movements).toEqual(initial.snapshot.facts.movements);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
 test('F10g: edição futura no painel, cancelamento, erro sem perda, card estreito e reabertura', async () => {
   test.setTimeout(120_000);
   const profile = await mkdtemp(join(tmpdir(), 'findesk-commitments-ui-'));
@@ -448,9 +868,9 @@ test('D182–D184: calendário maior à esquerda, detalhes grandes, histórico, 
     await expect(info.locator('.primary-facts')).toHaveCount(0);
     await expect(info.locator('.category-cards .category-card')).toContainText('Casa');
     await expect(info.locator('.destination-facts')).toContainText('Mensal');
-    await expect(info.locator('header')).toHaveText('Pago');
+    await expect(info.locator('.commitment-heading header')).toHaveText('Pago');
     await expect(info.locator('.status')).toHaveClass(/paid/);
-    await expect(info.locator('header')).not.toContainText('Compromisso');
+    await expect(info.locator('.commitment-heading header')).not.toContainText('Compromisso');
     await expect(info).toContainText('Energia — demonstração');
     await expect(info).toContainText('Casa');
     await expect(info).toContainText('Mensal');
@@ -494,6 +914,9 @@ test('D182–D184: calendário maior à esquerda, detalhes grandes, histórico, 
     );
     await expect(info.locator('.commitment-value')).toHaveText('R$ 110,00');
     await expect(info).toContainText('Registro histórico · 15/07/2026');
+    await expect(info.locator('fd-commitment-history-chart .chart-summary strong')).toHaveText(
+      'R$ 1.030,00',
+    );
     expect(await parent.locator('.interval-total').textContent()).toBe(currentTotal);
     await parent.getByRole('button', { name: 'Voltar ao período' }).click();
     await expect(parent.locator('.calendar-navigation h3')).toHaveText('outubro de 2026');

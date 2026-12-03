@@ -81,6 +81,13 @@ dd {
 .series-entry small {
   text-align: right;
 }
+.series-entry .pause-note {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+.pause-note {
+  color: var(--fd-accent);
+}
 .end-confirmation {
   display: grid;
   gap: 12px;

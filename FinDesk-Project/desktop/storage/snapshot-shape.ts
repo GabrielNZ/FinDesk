@@ -288,37 +288,52 @@ const recurringSnapshot = shape({
     commitmentSeries: list(recurringSeries),
   }),
 });
-const managedSnapshot = shape({
-  ...snapshotFields,
-  formatVersion: oneOf(6),
-  seedVersion: oneOf(6),
-  facts: shape({
+const managementFields = {
+  endedOn: nullable(text),
+  revisions: list(
+    shape({
+      id: text,
+      from: text,
+      name: text,
+      amount: money,
+      destination: nullable(text),
+      categoryId: nullable(text),
+    }),
+  ),
+};
+const managedSeries: Rule = (value) =>
+  recurringSeries(value) ||
+  shape({ ...scheduledSeriesFields, management: shape(managementFields) })(value);
+const managedFacts = (seriesRule: Rule) =>
+  shape({
     ...refundFields,
     commitments: list(
       (value) =>
         recurringOccurrence(value) || shape({ ...plannedFields, ruleRevisionId: text })(value),
     ),
-    commitmentSeries: list(
-      (value) =>
-        recurringSeries(value) ||
-        shape({
-          ...scheduledSeriesFields,
-          management: shape({
-            endedOn: nullable(text),
-            revisions: list(
-              shape({
-                id: text,
-                from: text,
-                name: text,
-                amount: money,
-                destination: nullable(text),
-                categoryId: nullable(text),
-              }),
-            ),
-          }),
-        })(value),
-    ),
-  }),
+    commitmentSeries: list(seriesRule),
+  });
+const managedSnapshot = shape({
+  ...snapshotFields,
+  formatVersion: oneOf(6),
+  seedVersion: oneOf(6),
+  facts: managedFacts(managedSeries),
+});
+const pausedSnapshot = shape({
+  ...snapshotFields,
+  formatVersion: oneOf(7),
+  seedVersion: oneOf(6),
+  facts: managedFacts(
+    (value) =>
+      managedSeries(value) ||
+      shape({
+        ...scheduledSeriesFields,
+        management: shape({
+          ...managementFields,
+          pauses: list(shape({ id: text, from: text, until: nullable(text) })),
+        }),
+      })(value),
+  ),
 });
 export const snapshotShape: Rule = (value) =>
   legacySnapshot(value) ||
@@ -326,4 +341,5 @@ export const snapshotShape: Rule = (value) =>
   commitmentSnapshot(value) ||
   currentSnapshot(value) ||
   recurringSnapshot(value) ||
-  managedSnapshot(value);
+  managedSnapshot(value) ||
+  pausedSnapshot(value);

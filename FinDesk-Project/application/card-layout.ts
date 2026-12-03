@@ -296,12 +296,13 @@ export interface ResolvedCardLayout {
   readonly height: number;
 }
 
-/** Expansão transitória do conteúdo: desloca linhas abaixo, sem alterar preferências. */
+/** Altura transitória do conteúdo: desloca linhas abaixo, sem alterar preferências. */
 export function fitCardContent(
   layout: ResolvedCardLayout,
   minimums: Readonly<Partial<Record<FinanceCardId, number>>>,
+  preferred: Readonly<Partial<Record<FinanceCardId, number>>> = {},
 ): ResolvedCardLayout {
-  if (!Object.keys(minimums).length) return layout;
+  if (!Object.keys(minimums).length && !Object.keys(preferred).length) return layout;
   const cards: CardBox[] = [];
   let offset = 0;
   for (let index = 0; index < layout.cards.length;) {
@@ -313,7 +314,11 @@ export function fitCardContent(
       after = 0;
     for (const box of row) {
       const minimum = minimums[box.id] ?? 0;
-      const height = Math.max(box.height, Number.isFinite(minimum) ? minimum : 0);
+      const target = preferred[box.id];
+      const height = Math.max(
+        target !== undefined && Number.isFinite(target) && target > 0 ? target : box.height,
+        Number.isFinite(minimum) ? minimum : 0,
+      );
       cards.push({ ...box, y: box.y + offset, height });
       before = Math.max(before, box.height);
       after = Math.max(after, height);

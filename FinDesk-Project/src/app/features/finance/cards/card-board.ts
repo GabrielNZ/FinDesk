@@ -27,6 +27,7 @@ import {
   resizeCard,
   resolveCardLayout,
   fitCardContent,
+  defaultCardLayout,
 } from '../../../../../application/card-layout';
 import type { CardLayout, CardPlacement, FinanceCardId } from '../../../../../shared/card-layout';
 import { CardLayoutState } from './card-layout.service';
@@ -78,6 +79,7 @@ export class CardBoard {
   readonly focusChanged = output<FinanceCardId | null>();
   readonly content = input<TemplateRef<{ $implicit: FinanceCardId }> | null>(null);
   readonly displayOnly = input<FinanceCardId | null>(null);
+  readonly compactCards = input<readonly FinanceCardId[]>([]);
   readonly state = inject(CardLayoutState);
   readonly focused = computed(() => this.state.focused() ?? this.displayOnly());
   readonly focusHeight = signal(360);
@@ -106,6 +108,12 @@ export class CardBoard {
     fitCardContent(
       resolveCardLayout(this.preview() ?? this.state.layout(), this.boardWidth()),
       this.contentMinimums(),
+      Object.fromEntries(
+        this.cards().flatMap((card) => {
+          const height = this.compactHeight(card);
+          return height === null ? [] : [[card.id, height]];
+        }),
+      ),
     ),
   );
   readonly boardHeight = computed(() =>
@@ -187,6 +195,11 @@ export class CardBoard {
       this.state.area === 'finance-invoices' &&
       (id === 'invoice-purchases' || id === 'invoice-future')
     );
+  }
+  private compactHeight(card: CardPlacement): number | null {
+    if (!this.compactCards().includes(card.id)) return null;
+    const original = defaultCardLayout(this.state.area).cards.find((item) => item.id === card.id);
+    return card.rows === original?.rows ? 350 : null;
   }
   contentHeight(id: FinanceCardId, height: number): void {
     if (!this.fitContent(id) || this.contentMinimums()[id] === height) return;
@@ -328,7 +341,7 @@ export class CardBoard {
               ),
             );
       const desiredHeight = this.clamp(
-        (this.fitContent(gesture.id)
+        (this.fitContent(gesture.id) && this.compactHeight(original) === null
           ? original.rows * (CARD_GRID.rowHeight + CARD_GRID.gap) - CARD_GRID.gap
           : gesture.rect.height) + dy,
         cardMinimums(this.state.area).minRows * (CARD_GRID.rowHeight + CARD_GRID.gap) -
@@ -514,7 +527,10 @@ export class CardBoard {
     );
     const rows = this.round(
       this.clamp(
-        card.rows + (event.key === 'ArrowUp' ? -0.25 : event.key === 'ArrowDown' ? 0.25 : 0),
+        (this.compactHeight(card) === null
+          ? card.rows
+          : (this.boxFor(card.id).height + CARD_GRID.gap) / (CARD_GRID.rowHeight + CARD_GRID.gap)) +
+          (event.key === 'ArrowUp' ? -0.25 : event.key === 'ArrowDown' ? 0.25 : 0),
         cardMinimums(this.state.area).minRows,
         12,
       ),

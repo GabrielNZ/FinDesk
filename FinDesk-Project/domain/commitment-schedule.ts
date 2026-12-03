@@ -2,6 +2,13 @@ import { civilDate, monthlyCivilDate, type CivilDate, type DateRange } from './c
 import type { CommitmentOccurrence, CommitmentSeries } from './finance-facts';
 
 export const MANUAL_SERIES_SOURCE = 'findesk-manual-series';
+export function pauseAt(series: CommitmentSeries, on: CivilDate) {
+  return (
+    series.management?.pauses?.find(
+      (pause) => pause.from <= on && (pause.until === null || on < pause.until),
+    ) ?? null
+  );
+}
 export function scheduledId(seriesId: string, on: CivilDate): string {
   return `recurring:${seriesId}:${on}`;
 }
@@ -26,7 +33,8 @@ export function scheduledDueOn(
   const on = monthlyCivilDate(month, Number(rule.firstOn.slice(8, 10)));
   return on >= rule.firstOn &&
     (rule.until === null || on <= rule.until) &&
-    (recorded || !series.management?.endedOn || on <= series.management.endedOn)
+    (recorded ||
+      ((!series.management?.endedOn || on <= series.management.endedOn) && !pauseAt(series, on)))
     ? on
     : null;
 }
@@ -68,17 +76,32 @@ export function scheduledOccurrence(series: CommitmentSeries, on: CivilDate): Co
 export function nextScheduledOn(series: CommitmentSeries, from: CivilDate): CivilDate | null {
   if (!series.schedule) return null;
   civilDate(from);
-  const start = from > series.schedule.firstOn ? from : series.schedule.firstOn;
-  const base = Number(start.slice(0, 4)) * 12 + Number(start.slice(5, 7)) - 1;
-  for (let step = 0; step <= 12; step++) {
-    const month = base + step,
-      year = Math.floor(month / 12);
-    if (year > 9999) return null;
-    const on = scheduledDueOn(
-      series,
-      civilDate(`${String(year).padStart(4, '0')}-${String((month % 12) + 1).padStart(2, '0')}-01`),
-    );
-    if (on && on >= from) return on;
+  let cursor = from > series.schedule.firstOn ? from : series.schedule.firstOn;
+  // Cada salto atravessa uma pausa inteira, sem percorrer os anos suprimidos.
+  for (let jump = 0; jump <= (series.management?.pauses?.length ?? 0); jump++) {
+    const base = Number(cursor.slice(0, 4)) * 12 + Number(cursor.slice(5, 7)) - 1;
+    let resumed = false;
+    for (let step = 0; step <= 12; step++) {
+      const month = base + step,
+        year = Math.floor(month / 12);
+      if (year > 9999) return null;
+      const on = scheduledDueOn(
+        series,
+        civilDate(
+          `${String(year).padStart(4, '0')}-${String((month % 12) + 1).padStart(2, '0')}-01`,
+        ),
+        true,
+      );
+      if (!on || on < cursor) continue;
+      if (series.management?.endedOn && on > series.management.endedOn) return null;
+      const pause = pauseAt(series, on);
+      if (!pause) return on;
+      if (pause.until === null) return null;
+      cursor = pause.until;
+      resumed = true;
+      break;
+    }
+    if (!resumed) return null;
   }
   return null;
 }

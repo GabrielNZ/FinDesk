@@ -146,6 +146,7 @@ export interface CommitmentHistory {
 }
 export interface CommitmentSeries {
   readonly management?: {
+    readonly pauses?: readonly CommitmentPause[];
     readonly endedOn: CivilDate | null;
     readonly revisions: readonly CommitmentSeriesRevision[];
   };
@@ -171,6 +172,13 @@ export interface CommitmentSeriesRevision {
   readonly amount: Money;
   readonly destination: string | null;
   readonly categoryId: string | null;
+}
+
+export interface CommitmentPause {
+  readonly id: string;
+  readonly from: CivilDate;
+  /** A retomada permite previsões nesta data; null mantém a pausa aberta. */
+  readonly until: CivilDate | null;
 }
 
 /** Fatos e vínculos locais. Não é esquema SQL nem API de importação. */

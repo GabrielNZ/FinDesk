@@ -40,6 +40,34 @@ test('D172: altura natural desloca as linhas seguintes, sem aumentar vizinhos ou
   assert.equal(JSON.stringify({ preferences, original }), before);
 });
 
+test('F10i: altura compacta transitória respeita conteúdo, vizinhos e linhas sem alterar preferências', () => {
+  const boxes = {
+    height: 1500,
+    cards: [
+      { id: 'commitment-agenda', x: 0, y: 0, width: 500, height: 584 },
+      { id: 'commitment-calendar', x: 516, y: 0, width: 700, height: 700 },
+      { id: 'invoice', x: 0, y: 716, width: 500, height: 784 },
+    ],
+  };
+  const before = structuredClone(boxes);
+  const compact = fitCardContent(boxes, { 'commitment-agenda': 340 }, { 'commitment-agenda': 350 });
+  assert.equal(compact.cards[0].height, 350);
+  assert.equal(compact.cards[1].height, 700);
+  assert.equal(compact.cards[2].y, 716);
+  const tall = fitCardContent(boxes, { 'commitment-agenda': 800 }, { 'commitment-agenda': 350 });
+  assert.equal(tall.cards[0].height, 800);
+  assert.equal(tall.cards[2].y, 816);
+  const stacked = {
+    height: 1200,
+    cards: [boxes.cards[0], { ...boxes.cards[1], x: 0, y: 600, height: 600 }],
+  };
+  const short = fitCardContent(stacked, {}, { 'commitment-agenda': 350 });
+  assert.equal(short.cards[1].y, 366);
+  assert.equal(short.height, 966);
+  assert.deepEqual(fitCardContent(boxes, {}, { 'commitment-agenda': NaN }), boxes);
+  assert.deepEqual(boxes, before);
+});
+
 test('F03a / FIN-003: mover e redimensionar preserva todos os cards e não altera o layout anterior', () => {
   const original = defaultCardLayout();
   const before = JSON.stringify(original);

@@ -75,7 +75,7 @@ export function planCommitmentSeries(
     commitmentId: scheduledOccurrence(series, input.firstOn).id,
     snapshot: {
       ...snapshot,
-      formatVersion: snapshot.formatVersion === 6 ? 6 : 5,
+      formatVersion: snapshot.formatVersion >= 6 ? snapshot.formatVersion : 5,
       facts: { ...snapshot.facts, commitmentSeries: [...snapshot.facts.commitmentSeries, series] },
     },
   };

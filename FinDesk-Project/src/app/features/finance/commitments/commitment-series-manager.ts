@@ -17,12 +17,16 @@ import {
   formatCivilDate,
   formatMoney,
 } from '../../../../../application/finance-context';
-import { parseSeriesChange } from '../../../../../application/commitment-series-management';
+import {
+  parseSeriesChange,
+  planSeriesChange,
+} from '../../../../../application/commitment-series-management';
 import { parseExpenseAmount } from '../../../../../application/expenses';
 import {
   MANUAL_SERIES_SOURCE,
   nextScheduledOn,
   scheduledOccurrence,
+  pauseAt,
 } from '../../../../../domain/commitment-schedule';
 import { civilDate } from '../../../../../domain/civil-date';
 import type { CommitmentSeries } from '../../../../../domain/finance-facts';
@@ -51,7 +55,7 @@ export class CommitmentSeriesManager {
   private readonly injector = inject(Injector);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly selectedId = signal<string | null>(null);
-  readonly mode = signal<'view' | 'edit' | 'end'>('view');
+  readonly mode = signal<'view' | 'edit' | 'end' | 'pause' | 'resume'>('view');
   readonly busy = signal(false);
   readonly confirming = signal(false);
   readonly error = signal<string | null>(null);
@@ -66,6 +70,8 @@ export class CommitmentSeriesManager {
   private attempt: { input: string; requestId: string } | null = null;
   readonly date = formatCivilDate;
   readonly civilDateUntil = () => civilDate(this.until());
+  readonly civilDateFrom = () => civilDate(this.from());
+  private readonly previewId = crypto.randomUUID();
   readonly money = formatMoney;
   readonly series = computed(
     () =>
@@ -93,6 +99,55 @@ export class CommitmentSeriesManager {
   readonly cutoff = computed(
     () => this.series()?.management?.endedOn ?? this.series()?.schedule?.until ?? null,
   );
+  readonly openPause = computed(() => {
+    const last = this.series()?.management?.pauses?.at(-1);
+    return last?.until === null ? last : null;
+  });
+  readonly pauseMin = computed(() => {
+    const today = this.context.snapshot()!.asOf;
+    const bound =
+      this.mode() === 'resume'
+        ? this.openPause()?.from
+        : this.series()?.management?.pauses?.at(-1)?.until;
+    return bound && bound > today ? bound : today;
+  });
+  readonly canPause = computed(() => {
+    const series = this.series(),
+      last = series?.management?.pauses?.at(-1),
+      today = this.context.snapshot()!.asOf;
+    const from = last?.until && last.until > today ? last.until : today;
+    return (
+      !!series &&
+      !series.management?.endedOn &&
+      !this.openPause() &&
+      !!nextScheduledOn(series, from)
+    );
+  });
+  readonly canResume = computed(
+    () =>
+      !!this.openPause() &&
+      !this.series()?.management?.endedOn &&
+      (!this.cutoff() || this.cutoff()! >= this.context.snapshot()!.asOf),
+  );
+  readonly pausePreview = computed(() => {
+    const draft = this.draft(),
+      mode = this.mode();
+    if (!draft || (mode !== 'pause' && mode !== 'resume')) return null;
+    try {
+      const categories = this.catalogue.value();
+      if (!categories) throw new Error('Aguarde o carregamento das categorias.');
+      const next = planSeriesChange(draft.snapshot, categories, {
+        seriesId: draft.seriesId,
+        expectedToken: draft.token,
+        requestId: this.previewId,
+        change: { mode, from: civilDate(this.from()) },
+      });
+      const series = next.facts.commitmentSeries!.find((item) => item.id === draft.seriesId)!;
+      return { next: nextScheduledOn(series, civilDate(this.from())), error: null };
+    } catch (cause) {
+      return { next: null, error: cause instanceof Error ? cause.message : 'Confira a data.' };
+    }
+  });
   constructor() {
     effect(() => {
       this.selectedId.set(this.initialId());
@@ -118,6 +173,23 @@ export class CommitmentSeriesManager {
       'Conta indisponível'
     );
   }
+  pauseLabel(series: CommitmentSeries): string | null {
+    const pauses = series.management?.pauses,
+      today = this.context.snapshot()!.asOf;
+    if (!pauses?.length) return null;
+    const active = pauseAt(series, today),
+      future = pauses.find((pause) => pause.from > today && pause.until !== pause.from),
+      last = pauses.at(-1)!;
+    if (active)
+      return `Pausada desde ${this.date(active.from)}${active.until ? ' · retomada em ' + this.date(active.until) : ''}`;
+    if (future)
+      return `Pausa programada: ${this.date(future.from)}${future.until ? ' · retomada em ' + this.date(future.until) : ''}`;
+    return last.until === last.from
+      ? `Pausa desfeita em ${this.date(last.from)}`
+      : last.until
+        ? `Retomada desde ${this.date(last.until)}`
+        : null;
+  }
   open(id: string | null) {
     if (this.busy()) return;
     this.selectedId.set(id);
@@ -136,7 +208,7 @@ export class CommitmentSeriesManager {
       { injector: this.injector },
     );
   }
-  async begin(mode: 'edit' | 'end') {
+  async begin(mode: 'edit' | 'end' | 'pause' | 'resume') {
     if (!this.selectedId() || this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
@@ -149,6 +221,8 @@ export class CommitmentSeriesManager {
       const series = this.series()!,
         on = this.nextOn(),
         fields = this.fields()!;
+      if ((mode === 'pause' && !this.canPause()) || (mode === 'resume' && !this.canResume()))
+        throw new Error('Esta ação não está disponível para a recorrência atual.');
       if (mode === 'edit' && !on) throw new Error('Não há novo vencimento vigente para alterar.');
       if (
         mode === 'end' &&
@@ -167,7 +241,14 @@ export class CommitmentSeriesManager {
       this.confirming.set(false);
       this.attempt = null;
       this.mode.set(mode);
-      this.focus(mode === 'edit' ? '[name="seriesFrom"]' : '[name="seriesUntil"]');
+      if (mode === 'pause' || mode === 'resume') this.from.set(this.pauseMin());
+      this.focus(
+        mode === 'edit'
+          ? '[name="seriesFrom"]'
+          : mode === 'end'
+            ? '[name="seriesUntil"]'
+            : '[name="seriesPauseOn"]',
+      );
     } catch (cause) {
       this.error.set(
         cause instanceof Error ? cause.message : 'Não foi possível abrir a recorrência.',
@@ -191,21 +272,33 @@ export class CommitmentSeriesManager {
       this.error.set(cause instanceof Error ? cause.message : 'Confira o término.');
     }
   }
+  requestPause() {
+    const preview = this.pausePreview();
+    if (!preview || preview.error) {
+      this.error.set(preview?.error ?? 'Confira a data.');
+      return;
+    }
+    this.error.set(null);
+    this.confirming.set(true);
+    this.focus('.pause-confirmation h3');
+  }
   async save() {
-    if (this.busy() || !this.draft() || (this.mode() === 'end' && !this.confirming())) return;
+    if (this.busy() || !this.draft() || (this.mode() !== 'edit' && !this.confirming())) return;
     let input: ChangeCommitmentSeries;
     try {
       const change: ChangeCommitmentSeries['change'] =
         this.mode() === 'end'
           ? { mode: 'end', until: civilDate(this.until()) }
-          : {
-              mode: 'edit',
-              from: civilDate(this.from()),
-              name: this.name().trim(),
-              amountMinor: parseExpenseAmount(this.amount()),
-              destination: this.destination().trim() || null,
-              categoryId: this.categoryId(),
-            };
+          : this.mode() === 'pause' || this.mode() === 'resume'
+            ? { mode: this.mode() as 'pause' | 'resume', from: civilDate(this.from()) }
+            : {
+                mode: 'edit',
+                from: civilDate(this.from()),
+                name: this.name().trim(),
+                amountMinor: parseExpenseAmount(this.amount()),
+                destination: this.destination().trim() || null,
+                categoryId: this.categoryId(),
+              };
       const serialized = JSON.stringify(change);
       if (this.attempt?.input !== serialized)
         this.attempt = { input: serialized, requestId: crypto.randomUUID() };
@@ -233,7 +326,11 @@ export class CommitmentSeriesManager {
           ? 'Solicitação já processada. Confira a configuração atual.'
           : input.change.mode === 'end'
             ? 'Encerramento registrado. Os compromissos registrados foram preservados.'
-            : 'Alteração salva. Pagamentos e vencimentos anteriores foram preservados.',
+            : input.change.mode === 'pause'
+              ? 'Pausa registrada. Compromissos e pagamentos foram preservados.'
+              : input.change.mode === 'resume'
+                ? 'Retomada registrada. Meses pausados não foram acumulados.'
+                : 'Alteração salva. Pagamentos e vencimentos anteriores foram preservados.',
       );
       this.focus('h2');
     } catch (cause) {
@@ -248,7 +345,7 @@ export class CommitmentSeriesManager {
     if (this.busy()) return;
     if (this.confirming()) {
       this.confirming.set(false);
-      this.focus('[name="seriesUntil"]');
+      this.focus(this.mode() === 'end' ? '[name="seriesUntil"]' : '[name="seriesPauseOn"]');
       return;
     }
     if (this.mode() !== 'view') {

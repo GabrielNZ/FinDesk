@@ -1,0 +1,223 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.history-chart {
+  border-top: 1px solid var(--fd-border);
+  margin-top: 22px;
+  padding-top: 16px;
+  min-width: 0;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+h4 {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0;
+}
+.chart-modes {
+  display: flex;
+  gap: 3px;
+}
+button {
+  font: inherit;
+  font-size: 10px;
+  color: var(--fd-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+button[aria-pressed='true'] {
+  color: var(--fd-text);
+  background: #a9c8b51c;
+}
+button:hover {
+  color: var(--fd-text);
+}
+button:focus-visible,
+figure:focus-visible {
+  outline: 2px solid var(--fd-accent);
+  outline-offset: 3px;
+}
+.chart-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 12px;
+}
+.chart-summary > div {
+  display: grid;
+  gap: 5px;
+}
+.chart-summary span,
+.chart-summary small {
+  font-size: 10px;
+  color: var(--fd-muted);
+}
+.chart-summary strong {
+  font-size: 21px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+figure {
+  margin: 0;
+  border-radius: 5px;
+  touch-action: pan-y;
+}
+.plot-grid {
+  display: grid;
+  grid-template-columns: 65px minmax(0, 1fr);
+  gap: 8px;
+}
+.y-axis {
+  position: relative;
+  font-size: 9px;
+  color: var(--fd-muted);
+  font-variant-numeric: tabular-nums;
+}
+.y-axis > span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+.chart-surface {
+  position: relative;
+  min-width: 0;
+}
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.grid-lines {
+  stroke: var(--fd-border);
+  stroke-dasharray: 2 3;
+  stroke-width: 1;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.history-line {
+  stroke: var(--fd-accent);
+  stroke-width: 1.8;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.history-area {
+  fill: #a9c8b511;
+}
+.record-point {
+  fill: var(--fd-accent);
+}
+.crosshair {
+  stroke: var(--fd-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.active-point {
+  fill: var(--fd-accent);
+  stroke: var(--fd-surface);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.gap-band {
+  fill: #a9c8b509;
+  stroke: var(--fd-border);
+  stroke-width: 0.5;
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}
+.x-axis {
+  position: relative;
+  height: 26px;
+  margin-top: 2px;
+  color: var(--fd-muted);
+  font-size: 9px;
+}
+.x-axis > span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.x-axis > .first {
+  transform: none;
+}
+.x-axis > .last {
+  transform: translateX(-100%);
+}
+.x-axis > .first.last {
+  transform: translateX(-50%);
+}
+.history-empty {
+  font-size: 10px;
+  color: var(--fd-muted);
+  line-height: 1.5;
+  margin: 5px 0 0;
+}
+.history-empty {
+  padding: 12px 0;
+}
+.history-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(250px, calc(100vw - 16px));
+  display: none;
+  gap: 7px;
+  padding: 10px 12px;
+  background: var(--fd-surface-hover, #222a29);
+  color: var(--fd-text);
+  border: 1px solid var(--fd-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 20px #0003;
+  font-size: 10px;
+  line-height: 1.4;
+  pointer-events: none;
+  z-index: 2;
+}
+.history-tooltip:popover-open {
+  display: grid;
+}
+.tooltip-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+}
+.tooltip-heading strong {
+  font-weight: 500;
+}
+.tooltip-heading .tooltip-total {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.history-tooltip p {
+  margin: 0;
+}
+.history-tooltip small {
+  display: block;
+  color: var(--fd-muted);
+}
+.history-tooltip > .gap-label {
+  color: var(--fd-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none;
+  }
+}
