@@ -221,6 +221,9 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
 }
 
 export type StorageOperation =
+  | 'read-subscription-catalogue'
+  | 'read-subscription-cards-layout'
+  | 'save-subscription-cards-layout'
   | 'read-commitment-series'
   | 'change-commitment-series'
   | 'create-commitment-series'
@@ -268,6 +271,13 @@ export type StorageOperation =
 export function parseLayoutRequest(value: unknown): CardLayout {
   try {
     return parseCardLayout(value, 'finance-general');
+  } catch {
+    throw new StorageFailure('invalid-request');
+  }
+}
+export function parseSubscriptionCardsLayoutRequest(value: unknown): CardLayout {
+  try {
+    return parseCardLayout(value, 'finance-subscriptions');
   } catch {
     throw new StorageFailure('invalid-request');
   }
@@ -454,6 +464,9 @@ export function validateRequest(value: unknown): WorkerRequest {
       'correct-commitment-payment',
       'read-invoice-cards-layout',
       'read-commitment-cards-layout',
+      'read-subscription-catalogue',
+      'read-subscription-cards-layout',
+      'save-subscription-cards-layout',
       'save-commitment-cards-layout',
       'read-commitment-preferences',
       'save-commitment-preferences',
@@ -518,6 +531,8 @@ export function validateRequest(value: unknown): WorkerRequest {
   else if (data['operation'] === 'save-card-layout') parseLayoutRequest(data['payload']);
   else if (data['operation'] === 'save-commitment-cards-layout')
     parseCommitmentCardsLayoutRequest(data['payload']);
+  else if (data['operation'] === 'save-subscription-cards-layout')
+    parseSubscriptionCardsLayoutRequest(data['payload']);
   else if (data['operation'] === 'save-commitment-preferences')
     parseCommitmentPreferencesRequest(data['payload']);
   else if (data['operation'] === 'save-invoice-cards-layout')

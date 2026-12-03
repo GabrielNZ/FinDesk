@@ -334,7 +334,7 @@ test('F10e: concorrência na despesa/candidato e falha no recibo revertem a corr
 });
 
 function downgradeTo8(db) {
-  db.exec(`DROP TABLE commitment_series_changes; DROP TABLE commitment_series_requests; DROP TABLE commitment_payment_changes;
+  db.exec(`DROP TABLE subscription_catalogue; DROP TABLE commitment_series_changes; DROP TABLE commitment_series_requests; DROP TABLE commitment_payment_changes;
     ALTER TABLE commitment_payments RENAME TO source_payments;
     CREATE TABLE commitment_payments (request_id TEXT PRIMARY KEY, commitment_id TEXT NOT NULL UNIQUE, movement_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;
     INSERT INTO commitment_payments SELECT * FROM source_payments;
@@ -355,7 +355,7 @@ test('F10e: migração 8→9 preserva recibos/fatos e reabertura/restauração p
   db.close();
   store = new DemoStore(root);
   assert.deepEqual(store.readDemo(), before);
-  assert.equal(store.info().schemaVersion, 11);
+  assert.equal(store.info().schemaVersion, 12);
   const check = new DatabaseSync(join(root, 'demo.sqlite'));
   assert.deepEqual(
     check.prepare('SELECT * FROM commitment_payments ORDER BY request_id').all(),

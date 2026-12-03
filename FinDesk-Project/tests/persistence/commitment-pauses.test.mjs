@@ -285,7 +285,7 @@ test('F10h: falha no recibo reverte pausa/retomada e reabertura/restauração pr
   store.close();
   const reopened = new DemoStore(root);
   close(() => reopened.close());
-  assert.equal(reopened.info().schemaVersion, 11);
+  assert.equal(reopened.info().schemaVersion, 12);
   assert.deepEqual(reopened.readDemo(), paused.snapshot);
   assert.equal(reopened.createCommitmentSeries(input()).snapshot.formatVersion, 7);
   assert.equal(reopened.restoreDemo().formatVersion, 4);

@@ -75,10 +75,15 @@ export type StorageResult<T> =
 
 export interface StorageInfo {
   readonly environment: 'demo';
-  readonly schemaVersion: 11;
+  readonly schemaVersion: 12;
 }
 
 export interface StorageApi {
+  getSubscriptionCatalogue(): Promise<
+    StorageResult<import('./subscriptions').SubscriptionCatalogue>
+  >;
+  getSubscriptionCardsLayout(): Promise<StorageResult<CardLayout | null>>;
+  saveSubscriptionCardsLayout(value: CardLayout): Promise<StorageResult<CardLayout>>;
   getCommitmentSeries(id: string): Promise<StorageResult<CommitmentSeriesDraft>>;
   changeCommitmentSeries(
     value: ChangeCommitmentSeries,
@@ -135,6 +140,9 @@ export interface StorageApi {
 }
 
 export const STORAGE_CHANNELS = {
+  readSubscriptionCatalogue: 'findesk:subscription-catalogue-read',
+  readSubscriptionCardsLayout: 'findesk:subscription-cards-layout-read',
+  saveSubscriptionCardsLayout: 'findesk:subscription-cards-layout-save',
   getCommitmentSeries: 'findesk:commitment-series-read',
   changeCommitmentSeries: 'findesk:commitment-series-change',
   createCommitmentSeries: 'findesk:commitment-series-create',

@@ -4,6 +4,7 @@ import {
   parseCardLayout,
   normalizeAnalysisLayout,
   normalizeInvoiceLayout,
+  normalizeSubscriptionLayout,
 } from '../../../../../application/card-layout';
 import type { CardArea, CardLayout, FinanceCardId } from '../../../../../shared/card-layout';
 export const CARD_LAYOUT_AREA = new InjectionToken<CardArea>('card-layout-area', {
@@ -27,6 +28,10 @@ export class CardLayoutState {
   private loading: Promise<void> | null = null;
   private queue: Promise<void> = Promise.resolve();
   private revision = 0;
+  readonly subscriptionIds = signal<readonly FinanceCardId[]>([]);
+  private defaults() {
+    return normalizeSubscriptionLayout(defaultCardLayout(this.area), this.subscriptionIds());
+  }
 
   load(): Promise<void> {
     if (this.loading) return this.loading;
@@ -40,15 +45,17 @@ export class CardLayoutState {
     this.error.set(null);
     this.loading = (async () => {
       try {
-        const result = await (this.area === 'finance-commitments'
-          ? api.getCommitmentCardsLayout()
-          : this.area === 'finance-invoices'
-            ? api.getInvoiceCardsLayout()
-            : this.area === 'finance-charts'
-              ? api.getExpenseChartsLayout()
-              : this.area === 'finance-analysis'
-                ? api.getExpenseAnalysisLayout()
-                : api.getCardLayout());
+        const result = await (this.area === 'finance-subscriptions'
+          ? api.getSubscriptionCardsLayout()
+          : this.area === 'finance-commitments'
+            ? api.getCommitmentCardsLayout()
+            : this.area === 'finance-invoices'
+              ? api.getInvoiceCardsLayout()
+              : this.area === 'finance-charts'
+                ? api.getExpenseChartsLayout()
+                : this.area === 'finance-analysis'
+                  ? api.getExpenseAnalysisLayout()
+                  : api.getCardLayout());
         if (!result.ok) {
           this.error.set(result.error.message);
           this.state.set('failed');
@@ -56,9 +63,12 @@ export class CardLayoutState {
         }
         this.layout.set(
           result.value === null
-            ? defaultCardLayout(this.area)
-            : normalizeInvoiceLayout(
-                normalizeAnalysisLayout(parseCardLayout(result.value, this.area)),
+            ? this.defaults()
+            : normalizeSubscriptionLayout(
+                normalizeInvoiceLayout(
+                  normalizeAnalysisLayout(parseCardLayout(result.value, this.area)),
+                ),
+                this.subscriptionIds(),
               ),
         );
         this.initialized = true;
@@ -84,15 +94,17 @@ export class CardLayoutState {
     this.queue = this.queue.then(async () => {
       try {
         const api = window.finDesk!.storage;
-        const result = await (this.area === 'finance-commitments'
-          ? api.saveCommitmentCardsLayout(layout)
-          : this.area === 'finance-invoices'
-            ? api.saveInvoiceCardsLayout(layout)
-            : this.area === 'finance-charts'
-              ? api.saveExpenseChartsLayout(layout)
-              : this.area === 'finance-analysis'
-                ? api.saveExpenseAnalysisLayout(layout)
-                : api.saveCardLayout(layout));
+        const result = await (this.area === 'finance-subscriptions'
+          ? api.saveSubscriptionCardsLayout(layout)
+          : this.area === 'finance-commitments'
+            ? api.saveCommitmentCardsLayout(layout)
+            : this.area === 'finance-invoices'
+              ? api.saveInvoiceCardsLayout(layout)
+              : this.area === 'finance-charts'
+                ? api.saveExpenseChartsLayout(layout)
+                : this.area === 'finance-analysis'
+                  ? api.saveExpenseAnalysisLayout(layout)
+                  : api.saveCardLayout(layout));
         if (revision === this.revision && !result.ok) this.failedSave();
       } catch {
         if (revision === this.revision) this.failedSave();
@@ -114,15 +126,17 @@ export class CardLayoutState {
     this.saveError.set(null);
     try {
       const api = window.finDesk!.storage;
-      const result = await (this.area === 'finance-commitments'
-        ? api.saveCommitmentCardsLayout(defaultCardLayout(this.area))
-        : this.area === 'finance-invoices'
-          ? api.saveInvoiceCardsLayout(defaultCardLayout(this.area))
-          : this.area === 'finance-charts'
-            ? api.saveExpenseChartsLayout(defaultCardLayout(this.area))
-            : this.area === 'finance-analysis'
-              ? api.saveExpenseAnalysisLayout(defaultCardLayout(this.area))
-              : api.restoreCardLayout('restore-card-layout'));
+      const result = await (this.area === 'finance-subscriptions'
+        ? api.saveSubscriptionCardsLayout(this.defaults())
+        : this.area === 'finance-commitments'
+          ? api.saveCommitmentCardsLayout(defaultCardLayout(this.area))
+          : this.area === 'finance-invoices'
+            ? api.saveInvoiceCardsLayout(defaultCardLayout(this.area))
+            : this.area === 'finance-charts'
+              ? api.saveExpenseChartsLayout(defaultCardLayout(this.area))
+              : this.area === 'finance-analysis'
+                ? api.saveExpenseAnalysisLayout(defaultCardLayout(this.area))
+                : api.restoreCardLayout('restore-card-layout'));
       if (!result.ok) {
         this.saveError.set('Não foi possível restaurar o layout. Seus ajustes foram mantidos.');
         return false;

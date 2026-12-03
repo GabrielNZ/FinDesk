@@ -88,6 +88,17 @@ export class StorageClient {
   getCommitmentCardsLayout(): Promise<StorageResult<CardLayout | null>> {
     return this.request('read-commitment-cards-layout');
   }
+  getSubscriptionCatalogue(): Promise<
+    StorageResult<import('../../shared/subscriptions').SubscriptionCatalogue>
+  > {
+    return this.request('read-subscription-catalogue');
+  }
+  getSubscriptionCardsLayout(): Promise<StorageResult<CardLayout | null>> {
+    return this.request('read-subscription-cards-layout');
+  }
+  saveSubscriptionCardsLayout(value: CardLayout): Promise<StorageResult<CardLayout>> {
+    return this.request('save-subscription-cards-layout', value);
+  }
   saveCommitmentCardsLayout(value: CardLayout): Promise<StorageResult<CardLayout>> {
     return this.request('save-commitment-cards-layout', value);
   }

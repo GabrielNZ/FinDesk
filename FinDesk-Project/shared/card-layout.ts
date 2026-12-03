@@ -1,4 +1,5 @@
 export type FinanceCardId =
+  | `subscription:${string}`
   | 'commitment-agenda'
   | 'commitment-calendar'
   | 'categories'
@@ -18,7 +19,8 @@ export type CardArea =
   | 'finance-analysis'
   | 'finance-charts'
   | 'finance-invoices'
-  | 'finance-commitments';
+  | 'finance-commitments'
+  | 'finance-subscriptions';
 
 export interface CardPlacement {
   readonly id: FinanceCardId;

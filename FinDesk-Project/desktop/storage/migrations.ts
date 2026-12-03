@@ -2,6 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { initialCategories, parseCategoryState } from '../../application/categories';
 import { initialCategoryRules } from '../../application/category-rules';
 import { createDemoScenario } from '../../fixtures/financas/demo';
+import { initialSubscriptions } from '../../fixtures/financas/subscriptions';
+import { parseSubscriptionCatalogue } from '../../application/subscriptions';
 import { initialMerchants } from '../../application/expenses';
 import { parseCommitmentPayment } from '../../application/commitment-payment';
 import {
@@ -140,6 +142,28 @@ export const DEMO_MIGRATIONS: readonly Migration[] = [
   {
     version: 11,
     sql: `CREATE TABLE commitment_series_changes (request_id TEXT PRIMARY KEY, series_id TEXT NOT NULL, payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;`,
+  },
+  {
+    version: 12,
+    sql: `CREATE TABLE subscription_catalogue (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;`,
+    apply(database) {
+      const row = database.prepare('SELECT payload FROM demo_state WHERE singleton = 1').get();
+      const scenario = createDemoScenario();
+      const snapshot = row
+        ? validateSnapshot(parseStoredJson(row['payload']))
+        : {
+            formatVersion: 1 as const,
+            seedVersion: 1 as const,
+            seedId: 'demo-financas-v1' as const,
+            asOf: scenario.clock.today(),
+            timezone: scenario.timezone,
+            facts: scenario.facts,
+          };
+      const catalogue = parseSubscriptionCatalogue(initialSubscriptions(snapshot), snapshot);
+      database
+        .prepare('INSERT INTO subscription_catalogue VALUES (1, ?)')
+        .run(JSON.stringify(catalogue));
+    },
   },
 ];
 export const PREFERENCE_MIGRATIONS: readonly Migration[] = [

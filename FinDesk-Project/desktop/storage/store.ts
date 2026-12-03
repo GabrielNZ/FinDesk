@@ -1,4 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
+import { initialSubscriptions } from '../../fixtures/financas/subscriptions';
+import { parseSubscriptionCatalogue } from '../../application/subscriptions';
+import type { SubscriptionCatalogue } from '../../shared/subscriptions';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   initialCategories,
@@ -779,7 +782,7 @@ export class DemoStore {
 
   info(): StorageInfo {
     this.requireOpen();
-    return { environment: 'demo', schemaVersion: 11 };
+    return { environment: 'demo', schemaVersion: 12 };
   }
 
   private requireOpen(): [DatabaseSync, DatabaseSync] {
@@ -820,6 +823,10 @@ export class DemoStore {
       const fresh = withCommitmentDetails(
         withCommitments(withCardRefund(withSecondCard(withSeptemberHistory(freshDemo())))),
       );
+      const profiles = demo
+        .prepare('UPDATE subscription_catalogue SET payload = ? WHERE singleton = 1')
+        .run(JSON.stringify(initialSubscriptions(fresh)));
+      if (Number(profiles.changes) !== 1) throw new StorageFailure('corrupt');
       const facts = demo
         .prepare('UPDATE demo_state SET payload = ? WHERE singleton = 1')
         .run(JSON.stringify(fresh));
@@ -1475,6 +1482,50 @@ export class DemoStore {
     } catch {
       throw new StorageFailure('corrupt');
     }
+  }
+  readSubscriptionCatalogue(): SubscriptionCatalogue {
+    const row = this.requireOpen()[0]
+      .prepare('SELECT payload FROM subscription_catalogue WHERE singleton = 1')
+      .get();
+    if (!row) throw new StorageFailure('corrupt');
+    const raw = parseStoredJson(row['payload']);
+    if (raw && typeof raw === 'object' && 'version' in raw && raw.version !== 1)
+      throw new StorageFailure('incompatible');
+    try {
+      return parseSubscriptionCatalogue(raw, this.readDemo());
+    } catch {
+      throw new StorageFailure('corrupt');
+    }
+  }
+  readSubscriptionCardsLayout(): CardLayout | null {
+    const row = this.requireOpen()[1]
+      .prepare("SELECT payload FROM preferences WHERE key='layout.finance-subscriptions.v1'")
+      .get();
+    if (!row) return null;
+    const raw = parseStoredJson(row['payload']);
+    if (raw && typeof raw === 'object' && 'version' in raw && raw.version !== 3)
+      throw new StorageFailure('incompatible');
+    try {
+      return parseCardLayout(raw, 'finance-subscriptions');
+    } catch {
+      throw new StorageFailure('corrupt');
+    }
+  }
+  saveSubscriptionCardsLayout(value: unknown): CardLayout {
+    const checked = parseCardLayout(value, 'finance-subscriptions');
+    const ids = this.readSubscriptionCatalogue().services.map((item) => `subscription:${item.id}`);
+    if (checked.cards.length !== ids.length || checked.cards.some((card) => !ids.includes(card.id)))
+      throw new StorageFailure('invalid-request');
+    this.readSubscriptionCardsLayout();
+    const db = this.requireOpen()[1];
+    transaction(db, () =>
+      db
+        .prepare(
+          "INSERT INTO preferences(key,payload) VALUES('layout.finance-subscriptions.v1',?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload",
+        )
+        .run(JSON.stringify(checked)),
+    );
+    return checked;
   }
   readCommitmentCardsLayout(): CardLayout | null {
     const row = this.requireOpen()[1]

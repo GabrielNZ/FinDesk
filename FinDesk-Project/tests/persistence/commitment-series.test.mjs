@@ -336,12 +336,12 @@ test('F10f: migração 9→10 preserva legado, reabre regra/ocorrência e restau
   store.close();
   const db = new DatabaseSync(join(root, 'demo.sqlite'));
   db.exec(
-    'DROP TABLE commitment_series_changes; DROP TABLE commitment_series_requests; PRAGMA user_version = 9',
+    'DROP TABLE subscription_catalogue; DROP TABLE commitment_series_changes; DROP TABLE commitment_series_requests; PRAGMA user_version = 9',
   );
   db.close();
   store = new DemoStore(root);
   assert.deepEqual(store.readDemo(), before);
-  assert.equal(store.info().schemaVersion, 11);
+  assert.equal(store.info().schemaVersion, 12);
   const request = input(),
     made = store.createCommitmentSeries(request),
     paid = store.registerCommitmentPayment(pay(store.getCommitmentPayment(made.commitmentId)));

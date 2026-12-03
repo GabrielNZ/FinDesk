@@ -50,6 +50,11 @@
   position: absolute;
   min-width: 0;
 }
+.selected-card {
+  outline: 1px solid var(--fd-accent);
+  outline-offset: 2px;
+  border-radius: var(--fd-radius);
+}
 .card-item[hidden] {
   display: none;
 }

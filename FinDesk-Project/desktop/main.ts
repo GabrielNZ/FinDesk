@@ -32,6 +32,7 @@ import {
   parseExpenseChartsLayoutRequest,
   parseInvoiceCardsLayoutRequest,
   parseCommitmentCardsLayoutRequest,
+  parseSubscriptionCardsLayoutRequest,
   parseCommitmentPreferencesRequest,
   parseCommitmentRequest,
   parseCommitmentEditRead,
@@ -134,6 +135,8 @@ async function start(): Promise<void> {
   }
 
   const readOperations = {
+    [STORAGE_CHANNELS.readSubscriptionCatalogue]: () => storage?.getSubscriptionCatalogue(),
+    [STORAGE_CHANNELS.readSubscriptionCardsLayout]: () => storage?.getSubscriptionCardsLayout(),
     [STORAGE_CHANNELS.readCommitmentCardsLayout]: () => storage?.getCommitmentCardsLayout(),
     [STORAGE_CHANNELS.readCommitmentPreferences]: () => storage?.getCommitmentPreferences(),
     [STORAGE_CHANNELS.readInvoiceCardsLayout]: () => storage?.getInvoiceCardsLayout(),
@@ -161,6 +164,18 @@ async function start(): Promise<void> {
     try {
       return (
         storage?.saveExpenseAnalysisLayout(parseExpenseAnalysisLayoutRequest(args[0])) ??
+        failure(new StorageFailure('unavailable'))
+      );
+    } catch (error) {
+      return failure(error);
+    }
+  });
+  ipcMain.handle(STORAGE_CHANNELS.saveSubscriptionCardsLayout, (event, ...args: unknown[]) => {
+    if (!trustedSender(event) || args.length !== 1)
+      return failure(new StorageFailure('invalid-request'));
+    try {
+      return (
+        storage?.saveSubscriptionCardsLayout(parseSubscriptionCardsLayoutRequest(args[0])) ??
         failure(new StorageFailure('unavailable'))
       );
     } catch (error) {

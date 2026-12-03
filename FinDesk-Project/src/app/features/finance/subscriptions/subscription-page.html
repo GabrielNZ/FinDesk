@@ -1,0 +1,272 @@
+<section class="subscription-page" aria-label="Assinaturas">
+  @if (state() === 'failed') {
+    <p role="alert">{{ error() }}</p>
+    <button type="button" (click)="load()">Tentar novamente</button>
+  } @else if (state() !== 'ready') {
+    <p role="status">Carregando assinaturas…</p>
+  } @else {
+    @if (summary(); as total) {
+      <div class="summary-context">
+        @if (selectedRows().length) {
+          <div class="selected-services" role="group" aria-label="Assinaturas selecionadas">
+            @for (row of selectedRows(); track row.profile.id) {
+              <button
+                class="selected-service"
+                type="button"
+                [attr.aria-label]="'Desselecionar ' + row.profile.name"
+                (click)="select(cardId(row.profile.id))"
+              >
+                <span
+                  class="summary-logo"
+                  [class.netflix-visual]="row.profile.id === 'sub-card'"
+                  aria-hidden="true"
+                >
+                  @if (row.profile.id === 'sub-card') {
+                    <img src="services/netflix.svg" alt="" draggable="false" />
+                  } @else {
+                    <i
+                      [class]="
+                        row.fact.periodicity === 'annual' ? 'pi pi-calendar' : 'pi pi-desktop'
+                      "
+                    ></i>
+                  }
+                </span>
+                <strong>{{ row.profile.name }}</strong>
+                <i class="pi pi-times" aria-hidden="true"></i>
+              </button>
+            }
+          </div>
+          <button class="clear-selection" type="button" (click)="selected.set([])">
+            Todas as assinaturas
+          </button>
+        } @else {
+          <div class="summary-logo" aria-hidden="true"><i class="pi pi-th-large"></i></div>
+          <strong>Todas as assinaturas no filtro</strong>
+        }
+      </div>
+      <div class="subscription-summary" aria-label="Resumo das assinaturas no filtro">
+        <div class="equivalent-total">
+          <span>Custo mensal equivalente</span>
+          @if (total.unavailable) {
+            <strong>Indisponível</strong>
+          } @else if (total.values.length) {
+            @for (value of total.values; track value.currency) {
+              <strong>{{ money(value) }}</strong>
+            }
+          } @else {
+            <strong>—</strong>
+          }
+        </div>
+        @if (chargeTotals(); as charges) {
+          <div class="charges-total">
+            <span>Total em cobranças</span>
+            @if (charges.unavailable) {
+              <strong>Indisponível</strong>
+            } @else {
+              @for (value of charges.values; track value.currency) {
+                <strong>{{ money(value) }}</strong>
+              } @empty {
+                <strong>—</strong>
+              }
+            }
+            <small
+              >Todo histórico disponível · {{ charges.count }}
+              {{ charges.count === 1 ? 'cobrança' : 'cobranças' }}</small
+            >
+          </div>
+        }
+        <div class="active-total">
+          <span>Ativas no filtro</span><strong>{{ total.count }}</strong>
+        </div>
+        <div class="next-renewal">
+          <span>Próxima renovação prevista</span>
+          @if (total.next; as next) {
+            <strong>{{ date(next.fact.nextExpectedOn) }}</strong
+            ><small
+              >{{ next.profile.name }} ·
+              {{ next.amount ? money(next.amount) : 'Conversão indisponível' }}</small
+            >
+          } @else {
+            <strong>—</strong><small>Sem renovação neste filtro</small>
+          }
+        </div>
+      </div>
+    }
+    <div class="subscription-tools">
+      <div>
+        <h2>Serviços</h2>
+        <span class="service-count"
+          >{{ visible().length }} {{ visible().length === 1 ? 'serviço' : 'serviços' }}</span
+        >
+      </div>
+      <div class="filters" role="group" aria-label="Situação das assinaturas">
+        @for (item of statuses; track item.id) {
+          <button
+            type="button"
+            [attr.aria-pressed]="status() === item.id"
+            (click)="status.set(item.id)"
+          >
+            {{ item.label }}
+          </button>
+        }
+      </div>
+      <div class="filters" role="group" aria-label="Periodicidade das assinaturas">
+        @for (item of frequencies; track item.id) {
+          <button
+            type="button"
+            [attr.aria-pressed]="frequency() === item.id"
+            (click)="frequency.set(item.id)"
+          >
+            {{ item.label }}
+          </button>
+        }
+      </div>
+      <div class="filters" role="group" aria-label="Forma de pagamento das assinaturas">
+        @for (item of payments; track item.id) {
+          <button
+            type="button"
+            [attr.aria-pressed]="payment() === item.id"
+            (click)="payment.set(item.id)"
+          >
+            {{ item.label }}
+          </button>
+        }
+      </div>
+      <button class="restore-filters" type="button" (click)="restoreFilters()">
+        <i class="pi pi-filter-slash" aria-hidden="true"></i> Restaurar filtros
+      </button>
+      <fd-card-layout-action />
+    </div>
+    <fd-card-board
+      [content]="service"
+      [visibleCards]="ids()"
+      [titles]="titles()"
+      [selectionEnabled]="true"
+      [selectedCards]="selected()"
+      (cardSelected)="select($event)"
+    />
+    @if (!visible().length && layout.state() === 'ready') {
+      <p class="empty-services">Nenhuma assinatura neste filtro.</p>
+    }
+    <ng-template #service let-id>
+      @if (byId().get(id); as row) {
+        <div class="subscription-content" [attr.data-subscription-id]="row.profile.id">
+          <div class="service-overview">
+            <div class="service-art">
+              <div
+                class="service-visual"
+                [class.netflix-visual]="row.profile.id === 'sub-card'"
+                aria-hidden="true"
+              >
+                @if (row.profile.id === 'sub-card') {
+                  <img src="services/netflix.svg" alt="" draggable="false" />
+                } @else {
+                  <i
+                    [class]="row.fact.periodicity === 'annual' ? 'pi pi-calendar' : 'pi pi-desktop'"
+                  ></i>
+                }
+              </div>
+            </div>
+            <div class="service-info">
+              <header>
+                <div class="service-name">
+                  <h3>
+                    <button
+                      class="select-service"
+                      type="button"
+                      [attr.aria-label]="'Selecionar ' + row.profile.name"
+                      [attr.aria-pressed]="selected().includes(id)"
+                      (click)="select(id)"
+                    >
+                      {{ row.profile.name }}
+                    </button>
+                  </h3>
+                </div>
+                <span class="service-status">{{
+                  row.profile.status === 'active' ? 'Ativa' : 'Inativa'
+                }}</span>
+                <button
+                  class="service-expand"
+                  type="button"
+                  [attr.aria-label]="
+                    (layout.focused() === id ? 'Recolher ' : 'Expandir ') + row.profile.name
+                  "
+                  [attr.aria-pressed]="layout.focused() === id"
+                  (click)="toggle(id)"
+                >
+                  <i
+                    [class]="
+                      layout.focused() === id ? 'pi pi-window-minimize' : 'pi pi-window-maximize'
+                    "
+                    aria-hidden="true"
+                  ></i>
+                </button>
+              </header>
+              <div class="service-price">
+                <strong>{{ row.amount ? money(row.amount) : 'Conversão indisponível' }}</strong
+                ><span>{{ row.fact.periodicity === 'annual' ? 'por ano' : 'por mês' }}</span>
+              </div>
+              @if (row.amount?.currency !== row.fact.billingAmount.currency) {
+                <p class="original-price">Original: {{ money(row.fact.billingAmount) }}</p>
+              }
+              <div class="service-facts">
+                <div>
+                  <span>Renovação prevista</span
+                  ><strong>{{ date(row.fact.nextExpectedOn) }}</strong>
+                </div>
+                <div>
+                  <span>Pagamento</span
+                  ><strong>{{
+                    row.card
+                      ? 'Cartão · final ' + row.card.lastDigits
+                      : 'Conta · ' + row.account.name
+                  }}</strong>
+                </div>
+              </div>
+              @if (row.fact.periodicity === 'annual') {
+                <p class="annual-equivalent">
+                  Equivalente mensal
+                  <b>{{ row.equivalent ? money(row.equivalent) : 'Indisponível' }}</b>
+                </p>
+              }
+            </div>
+          </div>
+          @if (layout.focused() === id) {
+            <div class="service-details">
+              <dl>
+                <div>
+                  <dt>Periodicidade</dt>
+                  <dd>{{ row.fact.periodicity === 'annual' ? 'Anual' : 'Mensal' }}</dd>
+                </div>
+                <div>
+                  <dt>Conta</dt>
+                  <dd>{{ row.account.name }}</dd>
+                </div>
+              </dl>
+              <div class="history-title">
+                <h4>Cobranças registradas</h4>
+                <span>{{ row.history.length }}</span>
+              </div>
+              @for (item of row.history; track item.id) {
+                <article class="subscription-charge">
+                  <div>
+                    <strong>{{ date(item.on) }}</strong
+                    ><span>{{
+                      item.source === 'Cartão' ? 'Compra no cartão' : 'Saída da conta'
+                    }}</span>
+                    @if (item.invoiceDueOn) {
+                      <small>Fatura com vencimento em {{ date(item.invoiceDueOn) }}</small>
+                    }
+                  </div>
+                  <b>{{ item.amount ? money(item.amount) : 'Conversão indisponível' }}</b>
+                </article>
+              } @empty {
+                <p class="empty-history">Sem cobranças vinculadas no histórico disponível.</p>
+              }
+            </div>
+          }
+        </div>
+      }
+    </ng-template>
+  }
+</section>

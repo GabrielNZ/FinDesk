@@ -320,11 +320,13 @@ test('F10g: migração 10→11 não reescreve formato 5; reabertura e restauraç
   store.saveCommitmentPreferences({ version: 1, period: 'next-30-days', view: 'split' });
   store.close();
   const db = new DatabaseSync(join(root, 'demo.sqlite'));
-  db.exec('DROP TABLE commitment_series_changes; PRAGMA user_version = 10');
+  db.exec(
+    'DROP TABLE subscription_catalogue; DROP TABLE commitment_series_changes; PRAGMA user_version = 10',
+  );
   db.close();
   store = new DemoStore(root);
   assert.deepEqual(store.readDemo(), before);
-  assert.equal(store.info().schemaVersion, 11);
+  assert.equal(store.info().schemaVersion, 12);
   const changed = change(store, id);
   store.close();
   store = new DemoStore(root);

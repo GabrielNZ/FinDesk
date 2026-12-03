@@ -17,6 +17,15 @@ try {
       id = request.id;
       let value: unknown;
       switch (request.operation) {
+        case 'read-subscription-catalogue':
+          value = store.readSubscriptionCatalogue();
+          break;
+        case 'read-subscription-cards-layout':
+          value = store.readSubscriptionCardsLayout();
+          break;
+        case 'save-subscription-cards-layout':
+          value = store.saveSubscriptionCardsLayout(request.payload);
+          break;
         case 'read-commitment-series':
           value = store.getCommitmentSeries(request.payload);
           break;

@@ -18,6 +18,8 @@ Pausar previsões e Retomar previsões, no painel de gestão, permitem escolher 
 
 O detalhe de um compromisso com série identificada inclui histórico de pagamentos: Acumulado / Por pagamento, com dica por mouse/teclado e todo histórico conhecido. Lacunas continuam sinalizadas; previsões e pendências não entram na soma. Ver [Histórico visual do compromisso](docs/financas/HISTORICO_VISUAL_COMPROMISSO.md). Estado de revisão das entregas em [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
+Assinaturas apresenta os três serviços fictícios existentes com custo mensal equivalente, próxima renovação e cards organizáveis. Filtros preservam posição/tamanho dos serviços ocultos; expandir mostra periodicidade, pagamento e cobranças vinculadas. Renovação anual mantém valor integral e o pagamento da fatura não vira outra cobrança. Ver [Estrutura de Assinaturas](docs/financas/ASSINATURAS.md); cadastro, gestão e gráficos de preço seguem nas próximas fatias.
+
 ## Instalar e executar
 
 O código e as ferramentas da aplicação ficam em `FinDesk-Project/`. A documentação e o contexto permanecem fora dela:

@@ -4,11 +4,13 @@
       ? 'Cards de compromissos'
       : state.area === 'finance-invoices'
         ? 'Cards do cartão'
-        : state.area === 'finance-charts'
-          ? 'Gráficos de despesas da conta'
-          : state.area === 'finance-analysis'
-            ? 'Análises de despesas da conta'
-            : 'Cards do Geral'
+        : state.area === 'finance-subscriptions'
+          ? 'Cards de assinaturas'
+          : state.area === 'finance-charts'
+            ? 'Gráficos de despesas da conta'
+            : state.area === 'finance-analysis'
+              ? 'Análises de despesas da conta'
+              : 'Cards do Geral'
   "
   [attr.aria-busy]="state.saving() || state.restoring()"
 >
@@ -67,15 +69,18 @@
             ></div>
           }
         }
-        @for (savedCard of boardWidth() > 0 ? state.layout().cards : []; track savedCard.id) {
+        @for (savedCard of boardWidth() > 0 ? displayedLayout().cards : []; track savedCard.id) {
           @let card = placement(savedCard.id);
           @let box = boxFor(savedCard.id);
           <fd-dashboard-card
             class="card-item"
+            [class.selected-card]="selectionEnabled() && selectedCards().includes(savedCard.id)"
             [class.analysis-card]="state.area === 'finance-analysis'"
             [class.charts-card]="state.area === 'finance-charts'"
             [class.invoice-card]="
-              state.area === 'finance-invoices' || state.area === 'finance-commitments'
+              state.area === 'finance-invoices' ||
+              state.area === 'finance-commitments' ||
+              state.area === 'finance-subscriptions'
             "
             [class.wallet-card]="state.area === 'finance-invoices' && card.id === 'wallet'"
             [attr.data-card-id]="card.id"
@@ -107,7 +112,7 @@
             [class.focused-card]="focused() === card.id"
             [class.moving-card]="drag()?.id === card.id"
             [placement]="card"
-            [heading]="headings[card.id]"
+            [heading]="heading(card.id)"
             [focused]="focused() === card.id"
             [fitContent]="fitContent(card.id)"
             (contentHeight)="contentHeight(card.id, $event)"

@@ -20,17 +20,20 @@ const INVOICE_IDS: readonly FinanceCardId[] = [
   'invoice-purchases',
 ];
 export const cardMinimums = (area: CardArea) =>
-  area === 'finance-commitments'
-    ? { ...CARD_GRID, minWidth: 360 }
-    : area === 'finance-invoices'
-      ? { ...CARD_GRID, minColumns: 3, minRows: 3.75, minWidth: 300 }
-      : area === 'finance-analysis'
-        ? { ...CARD_GRID, minColumns: 3, minRows: 2.5, minWidth: 220 }
-        : area === 'finance-charts'
-          ? { ...CARD_GRID, minWidth: 360 }
-          : CARD_GRID;
+  area === 'finance-subscriptions'
+    ? { ...CARD_GRID, minColumns: 3, minWidth: 260 }
+    : area === 'finance-commitments'
+      ? { ...CARD_GRID, minWidth: 360 }
+      : area === 'finance-invoices'
+        ? { ...CARD_GRID, minColumns: 3, minRows: 3.75, minWidth: 300 }
+        : area === 'finance-analysis'
+          ? { ...CARD_GRID, minColumns: 3, minRows: 2.5, minWidth: 220 }
+          : area === 'finance-charts'
+            ? { ...CARD_GRID, minWidth: 360 }
+            : CARD_GRID;
 
 export function defaultCardLayout(area: CardArea = 'finance-general'): CardLayout {
+  if (area === 'finance-subscriptions') return { version: 3, area, priority: null, cards: [] };
   if (area === 'finance-commitments')
     return {
       version: 3,
@@ -115,17 +118,24 @@ export function parseCardLayout(value: unknown, expectedArea?: CardArea): CardLa
   const data = object(value);
   const area = data['area'];
   const ids =
-    area === 'finance-commitments'
-      ? COMMITMENT_IDS
-      : area === 'finance-invoices'
-        ? data['version'] === 4
-          ? [...INVOICE_IDS, 'invoice-future' as const]
-          : INVOICE_IDS
-        : area === 'finance-analysis'
-          ? ANALYSIS_IDS
-          : area === 'finance-charts'
-            ? CHART_IDS
-            : IDS;
+    area === 'finance-subscriptions' && Array.isArray(data['cards']) && data['cards'].length <= 1000
+      ? data['cards']
+          .map((item: unknown) => object(item)['id'])
+          .filter(
+            (id: unknown): id is FinanceCardId =>
+              typeof id === 'string' && /^subscription:[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$/.test(id),
+          )
+      : area === 'finance-commitments'
+        ? COMMITMENT_IDS
+        : area === 'finance-invoices'
+          ? data['version'] === 4
+            ? [...INVOICE_IDS, 'invoice-future' as const]
+            : INVOICE_IDS
+          : area === 'finance-analysis'
+            ? ANALYSIS_IDS
+            : area === 'finance-charts'
+              ? CHART_IDS
+              : IDS;
   const minimums = cardMinimums(area as CardArea);
   const legacy = data['version'] === 1;
   const current = data['version'] === 3 || (area === 'finance-invoices' && data['version'] === 4);
@@ -142,6 +152,7 @@ export function parseCardLayout(value: unknown, expectedArea?: CardArea): CardLa
       area !== 'finance-analysis' &&
       area !== 'finance-charts' &&
       area !== 'finance-commitments' &&
+      area !== 'finance-subscriptions' &&
       area !== 'finance-invoices') ||
     (expectedArea !== undefined && area !== expectedArea) ||
     (area !== 'finance-general' && !current) ||
@@ -206,6 +217,70 @@ export function parseCardLayout(value: unknown, expectedArea?: CardArea): CardLa
   };
 }
 
+export function subscriptionCardId(id: string): FinanceCardId {
+  return `subscription:${id}`;
+}
+export function normalizeSubscriptionLayout(
+  layout: CardLayout,
+  ids: readonly FinanceCardId[],
+): CardLayout {
+  if (layout.area !== 'finance-subscriptions') return layout;
+  const cards = layout.cards
+    .filter((card) => ids.includes(card.id))
+    .map((card) =>
+      card.columns === 4 && card.rows === 4 ? { ...card, columns: 3, rows: 3.75 } : card,
+    );
+  for (const id of ids)
+    if (!cards.some((card) => card.id === id)) cards.push({ id, columns: 3, rows: 3.75 });
+  const { rowStarts, ...rest } = layout;
+  const starts = rowStarts?.filter((id) => cards.some((card) => card.id === id));
+  return {
+    ...rest,
+    priority: cards.some((card) => card.id === layout.priority) ? layout.priority : null,
+    cards,
+    ...(starts?.length ? { rowStarts: [...new Set([cards[0]!.id, ...starts])] } : {}),
+  };
+}
+export function projectCardLayout(
+  layout: CardLayout,
+  ids: readonly FinanceCardId[] | null,
+): CardLayout {
+  if (ids === null) return layout;
+  if (layout.cards.every((card) => ids.includes(card.id))) return layout;
+  return {
+    version: layout.version,
+    area: layout.area,
+    priority: ids.includes(layout.priority!) ? layout.priority : null,
+    cards: layout.cards.filter((card) => ids.includes(card.id)),
+  };
+}
+/** Salva apenas os cards exibidos, conservando posição/tamanho dos ocultos. */
+export function mergeCardProjection(original: CardLayout, changed: CardLayout): CardLayout {
+  const checked = parseCardLayout(changed, original.area);
+  const ids = new Set(checked.cards.map((card) => card.id));
+  if ([...ids].some((id) => !original.cards.some((card) => card.id === id)))
+    throw new RangeError('Card desconhecido.');
+  if (checked.cards.length === original.cards.length) return checked;
+  let index = 0;
+  const cards = original.cards.map((card) => (ids.has(card.id) ? checked.cards[index++]! : card));
+  const { rowStarts, ...rest } = original;
+  const starts = rowStarts
+    ? [...new Set([cards[0]!.id, ...rowStarts])].sort(
+        (a, b) =>
+          cards.findIndex((card) => card.id === a) - cards.findIndex((card) => card.id === b),
+      )
+    : null;
+  return parseCardLayout({
+    ...rest,
+    cards,
+    priority:
+      original.priority !== null && !ids.has(original.priority)
+        ? original.priority
+        : checked.priority,
+    ...(starts ? { rowStarts: starts } : {}),
+  });
+}
+
 export function reorderCard(
   layout: CardLayout,
   id: FinanceCardId,
@@ -224,6 +299,12 @@ export function reorderCard(
   return { version: parsed.version, area: parsed.area, priority: parsed.priority, cards };
 }
 
+export function isNarrowCardLayout(area: CardArea, width: number): boolean {
+  return (
+    width <
+    (area === 'finance-subscriptions' ? 900 : 2 * cardMinimums(area).minWidth + CARD_GRID.gap)
+  );
+}
 export function resizeCard(
   layout: CardLayout,
   id: FinanceCardId,
@@ -236,7 +317,7 @@ export function resizeCard(
   // Uma edição na apresentação estreita não transforma suas quebras responsivas em preferência.
   const before = resolveCardLayout(
     layout,
-    width < 2 * cardMinimums(layout.area).minWidth + CARD_GRID.gap ? 1200 : width,
+    isNarrowCardLayout(layout.area, width) ? 1200 : width,
   ).cards;
   const origin = before.find((card) => card.id === id)!;
   const requestedWidth = Math.min(
@@ -476,7 +557,7 @@ export function resolveCardLayout(layout: CardLayout, width: number): ResolvedCa
   if (!Number.isFinite(width) || width <= 0) return { cards: [], height: 0 };
   const gap = CARD_GRID.gap;
   const min = Math.min(cardMinimums(layout.area).minWidth, width);
-  const vertical = width < 2 * min + gap;
+  const vertical = isNarrowCardLayout(layout.area, width);
   const preferred = (card: CardLayout['cards'][number]) =>
     vertical
       ? width

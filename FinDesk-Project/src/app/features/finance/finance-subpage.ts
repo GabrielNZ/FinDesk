@@ -5,10 +5,11 @@ import { CardBoard } from './cards/card-board';
 import { Statement } from './statement/statement';
 import { CardPage } from './card/card-page';
 import { CommitmentPage } from './commitments/commitment-page';
+import { SubscriptionPage } from './subscriptions/subscription-page';
 
 @Component({
   selector: 'fd-finance-subpage',
-  imports: [CardBoard, Statement, CardPage, CommitmentPage],
+  imports: [CardBoard, Statement, CardPage, CommitmentPage, SubscriptionPage],
   template: `
     @if (route()['section'] === 'geral') {
       <fd-card-board />
@@ -18,6 +19,8 @@ import { CommitmentPage } from './commitments/commitment-page';
       <fd-card-page />
     } @else if (route()['section'] === 'compromissos') {
       <fd-commitment-page />
+    } @else if (route()['section'] === 'assinaturas') {
+      <fd-subscription-page />
     } @else {
       <section class="finance-content" [attr.aria-label]="route()['label']">
         <h2>{{ route()['label'] }}</h2>

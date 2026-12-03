@@ -28,6 +28,9 @@ import {
   resolveCardLayout,
   fitCardContent,
   defaultCardLayout,
+  projectCardLayout,
+  mergeCardProjection,
+  isNarrowCardLayout,
 } from '../../../../../application/card-layout';
 import type { CardLayout, CardPlacement, FinanceCardId } from '../../../../../shared/card-layout';
 import { CardLayoutState } from './card-layout.service';
@@ -77,9 +80,14 @@ interface Point {
 })
 export class CardBoard {
   readonly focusChanged = output<FinanceCardId | null>();
+  readonly selectionEnabled = input(false);
+  readonly selectedCards = input<readonly FinanceCardId[]>([]);
+  readonly cardSelected = output<FinanceCardId>();
   readonly content = input<TemplateRef<{ $implicit: FinanceCardId }> | null>(null);
   readonly displayOnly = input<FinanceCardId | null>(null);
   readonly compactCards = input<readonly FinanceCardId[]>([]);
+  readonly visibleCards = input<readonly FinanceCardId[] | null>(null);
+  readonly titles = input<Partial<Record<FinanceCardId, string>>>({});
   readonly state = inject(CardLayoutState);
   readonly focused = computed(() => this.state.focused() ?? this.displayOnly());
   readonly focusHeight = signal(360);
@@ -99,14 +107,18 @@ export class CardBoard {
     offsetY: number;
   } | null>(null);
   readonly announcement = signal('');
-  readonly cards = computed(() => (this.preview() ?? this.state.layout()).cards);
+  readonly displayedLayout = computed(() =>
+    projectCardLayout(this.state.layout(), this.visibleCards()),
+  );
+  readonly visualLayout = computed(() => this.preview() ?? this.displayedLayout());
+  readonly cards = computed(() => this.visualLayout().cards);
   private readonly contentMinimums = signal<Partial<Record<FinanceCardId, number>>>({});
   readonly focusedHeight = computed(() =>
     Math.max(this.focusHeight(), this.contentMinimums()[this.focused()!] ?? 0),
   );
   readonly resolved = computed(() =>
     fitCardContent(
-      resolveCardLayout(this.preview() ?? this.state.layout(), this.boardWidth()),
+      resolveCardLayout(this.visualLayout(), this.boardWidth()),
       this.contentMinimums(),
       Object.fromEntries(
         this.cards().flatMap((card) => {
@@ -124,7 +136,7 @@ export class CardBoard {
   readonly dropSlot = computed(() =>
     this.resolved().cards.find((box) => box.id === this.drag()?.id),
   );
-  readonly headings: Record<FinanceCardId, string> = {
+  readonly headings: Partial<Record<FinanceCardId, string>> = {
     'commitment-agenda': 'Compromisso',
     'commitment-calendar': 'Calendário',
     wallet: 'Cartões',
@@ -186,11 +198,20 @@ export class CardBoard {
   placement(id: FinanceCardId): CardPlacement {
     return this.cards().find((card) => card.id === id)!;
   }
+  heading(id: FinanceCardId): string {
+    return this.titles()[id] ?? this.headings[id] ?? 'Assinatura';
+  }
+  private commitDisplayed(layout: CardLayout) {
+    this.state.commit(
+      this.visibleCards() === null ? layout : mergeCardProjection(this.state.layout(), layout),
+    );
+  }
   boxFor(id: FinanceCardId): CardBox {
     return this.resolved().cards.find((box) => box.id === id)!;
   }
   fitContent(id: FinanceCardId): boolean {
-    if (this.state.area === 'finance-commitments') return true;
+    if (this.state.area === 'finance-commitments' || this.state.area === 'finance-subscriptions')
+      return true;
     return (
       this.state.area === 'finance-invoices' &&
       (id === 'invoice-purchases' || id === 'invoice-future')
@@ -242,7 +263,7 @@ export class CardBoard {
       handle,
       x: event.clientX,
       y: event.clientY,
-      initial: this.state.layout(),
+      initial: this.displayedLayout(),
       rect: item.getBoundingClientRect(),
       slots: this.resolved().cards,
       overlay: item,
@@ -328,9 +349,8 @@ export class CardBoard {
     if (gesture.kind === 'resize') {
       const width = this.boardWidth();
       const original = gesture.initial.cards.find((card) => card.id === gesture.id)!;
-      const minWidth = Math.min(cardMinimums(this.state.area).minWidth, width);
       const columns =
-        Math.abs(dx) < 0.5 || width < 2 * minWidth + CARD_GRID.gap
+        Math.abs(dx) < 0.5 || isNarrowCardLayout(this.state.area, width)
           ? original.columns
           : this.round(
               this.clamp(
@@ -420,12 +440,14 @@ export class CardBoard {
     )
       this.applyPoint({ x: event.clientX, y: event.clientY }, false);
     const next = this.preview();
+    const select = this.selectionEnabled() && !gesture.moved && gesture.kind === 'move';
     const commit = gesture.moved && (gesture.kind === 'resize' || this.drag()?.valid);
     if (commit && next) {
-      this.state.commit(next);
+      this.commitDisplayed(next);
       this.announce(gesture.id);
     }
     this.cancelGesture();
+    if (select) this.cardSelected.emit(gesture.id);
   }
   cancelGesture(): void {
     document.documentElement.classList.remove('fd-card-dragging');
@@ -481,7 +503,7 @@ export class CardBoard {
       const box = boxes.find((box) => box.id === id)!;
       const left = box.x + (event.key === 'ArrowLeft' ? -20 : 20);
       const drop = previewCardDrop(
-        this.state.layout(),
+        this.displayedLayout(),
         id,
         boxes,
         left + box.width / 2,
@@ -489,7 +511,7 @@ export class CardBoard {
         { left, width: this.boardWidth() },
       );
       if (drop.mode === 'place') {
-        this.state.commit(drop.layout);
+        this.commitDisplayed(drop.layout);
         this.announce(id);
       }
       return;
@@ -505,7 +527,7 @@ export class CardBoard {
               0,
               this.cards().length - 1,
             );
-    this.state.commit(reorderCard(this.state.layout(), id, target));
+    this.commitDisplayed(reorderCard(this.displayedLayout(), id, target));
     this.announce(id);
     this.focusAfter('[data-focus-id="' + id + '"]');
   }
@@ -535,9 +557,9 @@ export class CardBoard {
         12,
       ),
     );
-    this.state.commit(
+    this.commitDisplayed(
       resizeCard(
-        this.state.layout(),
+        this.displayedLayout(),
         card.id,
         columns,
         rows,
@@ -592,7 +614,7 @@ export class CardBoard {
     }
   }
   private announce(id: FinanceCardId): void {
-    this.announcement.set(this.headings[id] + ': layout ajustado.');
+    this.announcement.set(this.heading(id) + ': layout ajustado.');
   }
   private focusAfter(selector: string): void {
     if (this.destroy.destroyed) return;
