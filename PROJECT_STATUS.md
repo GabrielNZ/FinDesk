@@ -4,6 +4,8 @@ Atualizado em **04/12/2026** (America/Sao_Paulo).
 
 ## Situação atual
 
+- **F11b enviada em 04/12/2026:** commit aprovado `5501d0ab193b8321e6a1e56d5400fa5eb222c167` — `feat(financas): exibe evolução do preço das assinaturas`. Push para origin/master concluído e SHA remoto conferido com `git ls-remote`; árvore limpa antes deste registro. Inclui gráfico individual, comparação de cobranças observadas, previsão separada, interação acessível e testes/documentação apresentados. Nenhuma mudança funcional após a aprovação. Próxima proposta: **F11c — Cadastro de assinatura manual**, ainda não iniciada. Política de push após entrega aprovada mantida para https://github.com/GabrielNZ/FinDesk.git.
+
 - **F11b — Evolução do preço das assinaturas aprovada em 04/12/2026:** Gabriel respondeu “aprovado” à entrega apresentada, autorizando commit/push pela política vigente. Status, diff e arquivos revisados; fetch confirmou HEAD/origin/master iguais em `a2e5802` antes do commit. Validações pertinentes anteriores reutilizadas, sem mudança funcional nesta etapa. Somente código do gráfico/integração, testes fictícios e documentação, sem bancos/logs/builds/dados pessoais. Próxima proposta permanece **F11c — Cadastro de assinatura manual**, não iniciada e aguardando continuidade/levantamento das decisões abertas.
 
 - **Aplicativo F11b aberto em 04/12/2026:** launcher 12564 e janela 3672 “Visão geral · FinDesk”, executável local, porta 4200 e logs sem erro conferidos. Nenhum teste ou inserção financeira no perfil habitual; F11b local aguarda aprovação, sem commit/push.
