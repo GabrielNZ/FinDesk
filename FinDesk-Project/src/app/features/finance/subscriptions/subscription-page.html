@@ -243,6 +243,11 @@
                   <dd>{{ row.account.name }}</dd>
                 </div>
               </dl>
+              <fd-subscription-price-chart
+                [row]="row"
+                [snapshot]="context.snapshot()!"
+                [mode]="context.currencyMode()"
+              />
               <div class="history-title">
                 <h4>Cobranças registradas</h4>
                 <span>{{ row.history.length }}</span>

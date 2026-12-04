@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
+const {
+  subscriptionPriceChart,
+  subscriptionPriceGeometry,
+} = require('../../out/application/subscription-price-chart.js');
 const { createDemoScenario, DEMO_EXCHANGE_RATE } = require('../../out/fixtures/financas/demo.js');
 const { initialSubscriptions } = require('../../out/fixtures/financas/subscriptions.js');
 const {
@@ -31,6 +35,164 @@ function snapshot() {
     facts: s.facts,
   };
 }
+
+function priceFixture() {
+  const s = snapshot();
+  const row = subscriptionRows(
+    s,
+    initialSubscriptions(s),
+    'all',
+    'original',
+    DEMO_EXCHANGE_RATE,
+  ).find((item) => item.profile.id === 'sub-card');
+  return { s, row };
+}
+test('F11b: diferença original, percentual e previsão isolada sem alterar fatos', () => {
+  const { s, row } = priceFixture(),
+    before = JSON.stringify({ s, row });
+  const chart = subscriptionPriceChart(row, s, 'original', DEMO_EXCHANGE_RATE);
+  assert.equal(chart.status, 'ready');
+  assert.equal(chart.count, 2);
+  assert.deepEqual(
+    chart.points.map((point) => [point.on, point.amount.minorUnits, point.kind]),
+    [
+      ['2026-09-21', 3990, 'recorded'],
+      ['2026-10-21', 4990, 'recorded'],
+      ['2026-11-21', 4990, 'expected'],
+    ],
+  );
+  assert.equal(chart.comparison.difference.minorUnits, 1000);
+  assert.equal(chart.comparison.percentTenths, 251);
+  assert.equal(JSON.stringify({ s, row }), before);
+  const geometry = subscriptionPriceGeometry(chart);
+  assert.equal((geometry.path.match(/L/g) ?? []).length, 1);
+  assert.ok(!geometry.path.includes(`${geometry.points[2].x} ${geometry.points[2].y}`));
+});
+test('F11b: anual integral e ponto registrado isolado, sem extrapolar agenda', () => {
+  const { s } = priceFixture();
+  const row = subscriptionRows(
+    s,
+    initialSubscriptions(s),
+    'all',
+    'original',
+    DEMO_EXCHANGE_RATE,
+  ).find((item) => item.profile.id === 'sub-anual');
+  const chart = subscriptionPriceChart(row, s, 'original', null);
+  assert.equal(chart.count, 1);
+  assert.equal(chart.comparison, null);
+  assert.deepEqual(
+    chart.points.map((p) => p.amount.minorUnits),
+    [23990, 23990],
+  );
+  assert.equal(chart.points[1].on, '2027-10-20');
+  assert.ok(!subscriptionPriceGeometry(chart).path.includes('L'));
+});
+test('F11b: conversão inversa só de apresentação, percentual usa originais', () => {
+  const { s, row } = priceFixture();
+  const chart = subscriptionPriceChart(row, s, 'USD', DEMO_EXCHANGE_RATE);
+  assert.equal(chart.comparison.difference.minorUnits, 200);
+  assert.equal(chart.comparison.percentTenths, 251);
+  assert.deepEqual(
+    chart.points.map((p) => p.amount.minorUnits),
+    [798, 998, 998],
+  );
+  assert.equal(chart.points[0].original.currency, 'BRL');
+  assert.equal(subscriptionPriceChart(row, s, 'USD', null).status, 'unavailable');
+  assert.equal(subscriptionPriceChart(row, s, 'USD', null).points.length, 0);
+});
+test('F11b: ausência, previsão sem histórico e inativa sem nova previsão', () => {
+  const { s, row } = priceFixture();
+  const noHistory = { ...row, history: [] };
+  const expected = subscriptionPriceChart(noHistory, s, 'original', null);
+  assert.equal(expected.count, 0);
+  assert.equal(expected.points.length, 1);
+  assert.equal(expected.points[0].kind, 'expected');
+  assert.equal(expected.comparison, null);
+  const empty = subscriptionPriceChart(
+    { ...noHistory, profile: { ...row.profile, status: 'inactive' } },
+    s,
+    'original',
+    null,
+  );
+  assert.equal(empty.status, 'empty');
+  assert.equal(empty.points.length, 0);
+  assert.equal(subscriptionPriceGeometry(empty).points.length, 0);
+});
+test('F11b: mesmo dia preserva cobranças sem inventar ordem/comparação', () => {
+  const { s, row } = priceFixture();
+  const chart = subscriptionPriceChart(
+    { ...row, history: [...row.history, { ...row.history[0], id: 'another' }] },
+    s,
+    'original',
+    null,
+  );
+  assert.equal(chart.count, 3);
+  assert.equal(chart.comparison, null);
+  assert.equal(chart.points.filter((p) => p.on === '2026-10-21').length, 2);
+  assert.ok(!subscriptionPriceGeometry(chart).path.includes('L'));
+});
+test('F11b: base zero mantém diferença sem percentual, queda usa sinal correto', () => {
+  const { s, row } = priceFixture();
+  const zero = subscriptionPriceChart(
+    {
+      ...row,
+      history: row.history.map((p) =>
+        p.on === '2026-09-21' ? { ...p, original: { currency: 'BRL', minorUnits: 0 } } : p,
+      ),
+    },
+    s,
+    'original',
+    null,
+  );
+  assert.equal(zero.comparison.difference.minorUnits, 4990);
+  assert.equal(zero.comparison.percentTenths, null);
+  const down = subscriptionPriceChart(
+    {
+      ...row,
+      history: row.history.map((p) =>
+        p.on === '2026-10-21' ? { ...p, original: { currency: 'BRL', minorUnits: 2990 } } : p,
+      ),
+    },
+    s,
+    'original',
+    null,
+  );
+  assert.equal(down.comparison.difference.minorUnits, -1000);
+  assert.equal(down.comparison.percentTenths, -251);
+});
+test('F11b: moeda incompatível ou precisão inválida não publica gráfico parcial', () => {
+  const { s, row } = priceFixture();
+  for (const original of [
+    { currency: 'USD', minorUnits: 3990 },
+    { currency: 'BRL', minorUnits: Number.MAX_SAFE_INTEGER + 1 },
+  ]) {
+    const chart = subscriptionPriceChart(
+      { ...row, history: [{ ...row.history[0], original }, row.history[1]] },
+      s,
+      'original',
+      null,
+    );
+    assert.equal(chart.status, 'unavailable');
+    assert.equal(chart.points.length, 0);
+  }
+});
+test('F11b: consulta exclui registro posterior e não avança previsão vencida', () => {
+  const { s, row } = priceFixture();
+  const chart = subscriptionPriceChart(
+    {
+      ...row,
+      fact: { ...row.fact, nextExpectedOn: '2026-10-01' },
+      history: [...row.history, { ...row.history[0], id: 'future', on: '2026-12-01' }],
+    },
+    s,
+    'original',
+    null,
+  );
+  assert.equal(chart.count, 2);
+  assert.equal(chart.points.at(-1).on, '2026-10-01');
+  const plot = subscriptionPriceGeometry(chart);
+  assert.ok(plot.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
+});
 function query(
   s,
   catalogue = initialSubscriptions(s),

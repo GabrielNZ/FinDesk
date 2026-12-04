@@ -51,6 +51,120 @@ async function choose(page: Page, label: string, value: string) {
     .click();
 }
 
+test('F11b: gráfico individual, previsão separada, dica/teclado/resize e consulta sem escrita', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-subscriptions-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const opened = await launch(profile);
+    app = opened.app;
+    const page = opened.page,
+      parent = page.locator('fd-subscription-page');
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const baseline = await page.evaluate(async () => ({
+      demo: await window.finDesk!.storage.getDemo(),
+      layout: await window.finDesk!.storage.getSubscriptionCardsLayout(),
+    }));
+    await parent.getByRole('button', { name: 'Selecionar Netflix', exact: true }).click();
+    await parent.getByRole('button', { name: 'Selecionar Serviço mensal', exact: true }).click();
+    await expect(parent.locator('.charges-total')).toContainText('R$ 129,70');
+    await parent.getByRole('button', { name: 'Expandir Netflix', exact: true }).click();
+    const chart = parent.locator('fd-subscription-price-chart');
+    await expect(chart.locator('.price-point')).toHaveCount(3);
+    await expect(chart.locator('.price-point.expected')).toHaveCount(1);
+    await expect(chart.locator('.price-comparison')).toContainText('+R$ 10,00');
+    await expect(chart.locator('.price-comparison')).toContainText('+25,1%');
+    const interaction = chart.locator('.price-interaction');
+    await interaction.scrollIntoViewIfNeeded();
+    await interaction.focus();
+    await page.keyboard.press('Home');
+    const tip = chart.getByRole('tooltip');
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText('21/09/2026');
+    await expect(tip).toContainText('R$ 39,90');
+    await page.keyboard.press('End');
+    await expect(tip).toContainText('21/11/2026');
+    await expect(tip).toContainText('Prevista · fora das somas');
+    await page.keyboard.press('ArrowLeft');
+    await expect(tip).toContainText('21/10/2026');
+    await expect(tip).toContainText('Compra no cartão');
+    await expect
+      .poll(async () => {
+        const box = await tip.boundingBox(),
+          dot = await chart.locator('.active-point').boundingBox();
+        return !!box && !!dot && box.y + box.height <= dot.y;
+      })
+      .toBe(true);
+    const point = await chart.locator('.price-point').nth(1).boundingBox();
+    await page.mouse.move(point!.x + point!.width / 2, point!.y + point!.height / 2);
+    const top = (await tip.boundingBox())!.y;
+    await page.mouse.move(point!.x + point!.width / 2, point!.y + 30);
+    await expect.poll(async () => (await tip.boundingBox())?.y).toBeCloseTo(top, 0);
+    await page.screenshot({ path: 'test-results/f11b-price-tooltip.png' });
+    await expect(tip).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tip).toBeHidden();
+    await expect(chart).toBeVisible();
+    await interaction.focus();
+    await page.keyboard.press('End');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 1000));
+    await expect(tip).toBeHidden();
+    await expect
+      .poll(() =>
+        parent
+          .locator('[data-card-id="subscription:sub-card"] .card-content')
+          .evaluate(
+            (node) =>
+              getComputedStyle(node).overflowY === 'visible' &&
+              node.scrollHeight <= node.clientHeight + 2,
+          ),
+      )
+      .toBe(true);
+    await interaction.scrollIntoViewIfNeeded();
+    await interaction.focus();
+    await page.keyboard.press('Home');
+    await expect(tip).toBeVisible();
+    await page.screenshot({ path: 'test-results/f11b-price-narrow.png' });
+    await interaction.evaluate((node) =>
+      node.dispatchEvent(new Event('scroll', { bubbles: true })),
+    );
+    await expect(tip).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(parent.locator('fd-subscription-price-chart')).toHaveCount(0);
+    await expect(parent.locator('.selected-card')).toHaveCount(2);
+    await parent.getByRole('button', { name: 'Expandir Serviço anual', exact: true }).click();
+    await expect(chart.locator('.price-point')).toHaveCount(2);
+    await expect(chart.locator('.price-comparison')).toHaveCount(0);
+    await chart.locator('.price-interaction').scrollIntoViewIfNeeded();
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    );
+    await chart.locator('.price-interaction').focus();
+    await page.keyboard.press('End');
+    await expect(chart.getByRole('tooltip')).toContainText('R$ 239,90');
+    await expect(chart.getByRole('tooltip')).toContainText('20/10/2027');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await choose(page, 'Moeda', 'USD');
+    await parent.getByRole('button', { name: 'Expandir Netflix', exact: true }).click();
+    await expect(chart.locator('.price-comparison')).toContainText('US$ 2,00');
+    await expect(chart.locator('.price-comparison')).toContainText('+25,1%');
+    expect(
+      await page.evaluate(async () => ({
+        demo: await window.finDesk!.storage.getDemo(),
+        layout: await window.finDesk!.storage.getSubscriptionCardsLayout(),
+      })),
+    ).toEqual(baseline);
+    expect(errors).toEqual([]);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
 test('F11a: três cards, filtros/conta/moeda e mês sem gerar cobranças ou gravar layout', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'findesk-subscriptions-ui-'));
   let app: ElectronApplication | undefined;

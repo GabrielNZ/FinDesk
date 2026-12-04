@@ -1,0 +1,193 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.price-chart {
+  padding: 0 0 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--fd-border);
+}
+header,
+.price-comparison,
+.price-legend,
+.price-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+header {
+  justify-content: space-between;
+}
+h4 {
+  font-size: 14px;
+  font-weight: 500;
+  margin: 0;
+}
+header > span,
+.price-comparison small,
+.price-legend,
+.comparison-empty {
+  font-size: 11px;
+  color: var(--fd-muted);
+}
+.price-comparison {
+  margin: 18px 0;
+}
+.price-comparison strong {
+  font-size: 24px;
+  font-weight: 500;
+}
+.price-comparison > span {
+  font-size: 12px;
+}
+.price-comparison small {
+  width: 100%;
+}
+.comparison-empty {
+  margin: 18px 0;
+}
+.price-legend {
+  gap: 16px;
+  margin: 14px 0 8px;
+}
+.price-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fd-accent);
+  border: 1px solid var(--fd-accent);
+}
+.price-legend i.expected {
+  background: transparent;
+}
+.price-interaction {
+  border-radius: 4px;
+}
+.price-interaction:focus-visible {
+  outline: 1px solid var(--fd-accent);
+  outline-offset: 5px;
+}
+.price-plot {
+  display: flex;
+  gap: 12px;
+}
+.price-axis {
+  position: relative;
+  width: 90px;
+  flex-shrink: 0;
+}
+.price-axis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  font-size: 10px;
+  color: var(--fd-muted);
+  white-space: nowrap;
+}
+.price-column {
+  flex: 1;
+  min-width: 0;
+}
+.price-surface {
+  position: relative;
+}
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.grid {
+  stroke: var(--fd-border);
+  stroke-dasharray: 3 5;
+}
+.price-line {
+  stroke: var(--fd-accent);
+  stroke-width: 1.5;
+}
+.price-point,
+.active-point {
+  fill: var(--fd-accent);
+}
+.price-point.expected {
+  fill: var(--fd-surface);
+  stroke: var(--fd-accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.crosshair {
+  stroke: var(--fd-muted);
+  stroke-dasharray: 3 4;
+}
+.active-point {
+  stroke: var(--fd-surface);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.price-dates {
+  height: 30px;
+  position: relative;
+  margin-top: 8px;
+}
+.price-dates span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: var(--fd-muted);
+  white-space: nowrap;
+}
+.price-dates .first {
+  transform: none;
+}
+.price-dates .last {
+  transform: translateX(-100%);
+}
+.price-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 13px;
+  width: min(280px, calc(100vw - 16px));
+  box-sizing: border-box;
+  border: 1px solid var(--fd-border);
+  border-radius: 9px;
+  background: #202829;
+  color: var(--fd-text);
+  pointer-events: none;
+  font-size: 11px;
+}
+.price-tooltip > div {
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.price-tooltip > span,
+.price-tooltip > small {
+  display: block;
+  color: var(--fd-muted);
+}
+.price-tooltip > small {
+  margin-top: 7px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  .price-axis {
+    width: 76px;
+  }
+  .price-tooltip {
+    width: 250px;
+  }
+}

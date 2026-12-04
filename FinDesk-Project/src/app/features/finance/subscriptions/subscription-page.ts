@@ -24,10 +24,11 @@ import { formatMoney, formatCivilDate } from '../../../../../application/finance
 import { DEMO_EXCHANGE_RATE } from '../../../../../fixtures/financas/demo';
 import type { SubscriptionCatalogue } from '../../../../../shared/subscriptions';
 import type { FinanceCardId } from '../../../../../shared/card-layout';
+import { SubscriptionPriceChartComponent } from './subscription-price-chart';
 
 @Component({
   selector: 'fd-subscription-page',
-  imports: [CardBoard, CardLayoutAction],
+  imports: [CardBoard, CardLayoutAction, SubscriptionPriceChartComponent],
   providers: [CardLayoutState, { provide: CARD_LAYOUT_AREA, useValue: 'finance-subscriptions' }],
   templateUrl: './subscription-page.html',
   styleUrl: './subscription-page.scss',

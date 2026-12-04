@@ -1,0 +1,112 @@
+<section class="price-chart" aria-label="Evolução do preço da assinatura">
+  <header>
+    <h4>Valores cobrados</h4>
+    <span>{{ data().count }} {{ data().count === 1 ? 'registro' : 'registros' }}</span>
+  </header>
+  @if (data().comparison; as comparison) {
+    <div class="price-comparison">
+      <strong>{{ signedMoney(comparison.difference) }}</strong>
+      @if (comparison.percentTenths !== null) {
+        <span>{{ percent(comparison.percentTenths) }}</span>
+      }
+      <small>{{ date(comparison.previous.on) }} → {{ date(comparison.latest.on) }}</small>
+    </div>
+  } @else if (data().status === 'ready') {
+    <p class="comparison-empty">
+      {{
+        data().count > 1
+          ? 'Sem comparação única entre as últimas cobranças'
+          : 'Sem cobrança anterior para comparar'
+      }}
+    </p>
+  }
+  @if (data().status === 'ready') {
+    <div class="price-legend">
+      <span><i></i> Registrada</span><span><i class="expected"></i> Prevista · fora das somas</span>
+    </div>
+    <div
+      class="price-interaction"
+      tabindex="0"
+      role="group"
+      aria-label="Gráfico de valores cobrados. Use as setas para consultar."
+      (keydown)="key($event)"
+      (pointerleave)="clear()"
+      (focusout)="clear()"
+    >
+      <div class="price-plot">
+        <div class="price-axis" aria-hidden="true" [style.height.px]="height()">
+          @for (tick of plot().ticks; track $index) {
+            <span [style.top.%]="tick.y">{{ money(tick.value) }}</span>
+          }
+        </div>
+        <div class="price-column">
+          <div #surface class="price-surface" [style.height.px]="height()">
+            <svg
+              viewBox="0 0 300 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              (pointermove)="move($event)"
+            >
+              <path class="grid" d="M8 18H292M8 54H292M8 90H292" />
+              <path class="price-line" [attr.d]="plot().path" />
+              @for (point of plot().points; track point.id) {
+                <ellipse
+                  class="price-point"
+                  [class.expected]="point.kind === 'expected'"
+                  [attr.cx]="point.x"
+                  [attr.cy]="point.y"
+                  [attr.rx]="((point.kind === 'expected' ? 4 : 2.5) * 300) / width()"
+                  [attr.ry]="((point.kind === 'expected' ? 4 : 2.5) * 100) / height()"
+                />
+              }
+              @if (selected(); as point) {
+                <path class="crosshair" [attr.d]="'M' + point.x + ' 8V90'" />
+                <ellipse
+                  class="active-point"
+                  [attr.cx]="point.x"
+                  [attr.cy]="point.y"
+                  [attr.rx]="(4 * 300) / width()"
+                  [attr.ry]="(4 * 100) / height()"
+                />
+              }
+            </svg>
+            @if (selected(); as point) {
+              <div #tip class="price-tooltip" popover="manual" role="tooltip">
+                <div>
+                  <strong>{{ date(point.on) }}</strong
+                  ><b>{{ money(point.amount) }}</b>
+                </div>
+                <span>{{
+                  point.kind === 'expected'
+                    ? 'Prevista · fora das somas'
+                    : point.source === 'Cartão'
+                      ? 'Compra no cartão · Registrada'
+                      : 'Saída da conta · Registrada'
+                }}</span>
+                @if (point.amount.currency !== point.original.currency) {
+                  <small>Original: {{ money(point.original) }}</small>
+                }
+              </div>
+            }
+          </div>
+          <div class="price-dates" aria-hidden="true">
+            @for (label of plot().labels; track label.on) {
+              <span [style.left.%]="label.x / 3" [class.first]="$first" [class.last]="$last">{{
+                shortDate(label.on)
+              }}</span>
+            }
+          </div>
+        </div>
+      </div>
+      <span class="sr-only" aria-live="polite">{{ description() }}</span>
+    </div>
+  } @else {
+    <p class="comparison-empty">
+      {{
+        data().status === 'unavailable'
+          ? 'Valores indisponíveis para este gráfico'
+          : 'Sem cobranças ou previsão cadastrada'
+      }}
+    </p>
+  }
+</section>
