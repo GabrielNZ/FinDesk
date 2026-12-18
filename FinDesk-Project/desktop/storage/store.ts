@@ -1,4 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
+import {
+  parseCreateSubscription,
+  parseSubscriptionId,
+  planSubscription,
+} from '../../application/subscription-creation';
+import { subscriptionPng } from './subscription-image';
+import type { SubscriptionCreated } from '../../shared/subscriptions';
 import { initialSubscriptions } from '../../fixtures/financas/subscriptions';
 import { parseSubscriptionCatalogue } from '../../application/subscriptions';
 import type { SubscriptionCatalogue } from '../../shared/subscriptions';
@@ -782,7 +789,7 @@ export class DemoStore {
 
   info(): StorageInfo {
     this.requireOpen();
-    return { environment: 'demo', schemaVersion: 12 };
+    return { environment: 'demo', schemaVersion: 13 };
   }
 
   private requireOpen(): [DatabaseSync, DatabaseSync] {
@@ -838,6 +845,8 @@ export class DemoStore {
       this.writeRuleState(initialCategoryRules(fresh.facts.movements));
       this.writeMerchants(initialMerchants(fresh));
       demo.exec('DELETE FROM expense_requests');
+      demo.exec('DELETE FROM subscription_images');
+      demo.exec('DELETE FROM subscription_requests');
       demo.exec('DELETE FROM expense_edits');
       demo.exec('DELETE FROM commitment_requests');
       demo.exec('DELETE FROM commitment_edits');
@@ -1482,6 +1491,86 @@ export class DemoStore {
     } catch {
       throw new StorageFailure('corrupt');
     }
+  }
+  createSubscription(value: unknown): SubscriptionCreated {
+    let input;
+    try {
+      input = parseCreateSubscription(value);
+      if (input.imagePng) subscriptionPng(input.imagePng);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    const [demo] = this.requireOpen();
+    return transaction(demo, () => {
+      const snapshot = this.readDemo(),
+        catalogue = this.readSubscriptionCatalogue();
+      const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+      const prior = demo
+        .prepare(
+          'SELECT subscription_id, payload_hash FROM subscription_requests WHERE request_id=?',
+        )
+        .get(input.requestId);
+      if (prior) {
+        if (prior['payload_hash'] !== hash) throw new StorageFailure('invalid-request');
+        const id = prior['subscription_id'] as string;
+        if (
+          !catalogue.services.some((item) => item.id === id) ||
+          !snapshot.facts.subscriptions.some((item) => item.id === id)
+        )
+          throw new StorageFailure('corrupt');
+        return { subscriptionId: id, snapshot, catalogue };
+      }
+      let result;
+      try {
+        result = planSubscription(snapshot, catalogue, input, randomUUID());
+      } catch {
+        throw new StorageFailure('invalid-request');
+      }
+      validateSnapshot(result.snapshot);
+      if (
+        Number(
+          demo
+            .prepare('UPDATE demo_state SET payload=? WHERE singleton=1')
+            .run(JSON.stringify(result.snapshot)).changes,
+        ) !== 1 ||
+        Number(
+          demo
+            .prepare('UPDATE subscription_catalogue SET payload=? WHERE singleton=1')
+            .run(JSON.stringify(result.catalogue)).changes,
+        ) !== 1
+      )
+        throw new StorageFailure('corrupt');
+      if (input.imagePng)
+        demo
+          .prepare('INSERT INTO subscription_images VALUES (?,?)')
+          .run(result.subscriptionId, subscriptionPng(input.imagePng));
+      demo
+        .prepare('INSERT INTO subscription_requests VALUES (?,?,?)')
+        .run(input.requestId, result.subscriptionId, hash);
+      return result;
+    });
+  }
+  readSubscriptionImage(value: unknown): string | null {
+    let id;
+    try {
+      id = parseSubscriptionId(value);
+    } catch {
+      throw new StorageFailure('invalid-request');
+    }
+    const profile = this.readSubscriptionCatalogue().services.find((item) => item.id === id);
+    if (!profile) throw new StorageFailure('invalid-request');
+    if (!profile.image) return null;
+    const raw = this.requireOpen()[0]
+      .prepare('SELECT png FROM subscription_images WHERE subscription_id=?')
+      .get(id)?.['png'];
+    if (!(raw instanceof Uint8Array)) throw new StorageFailure('corrupt');
+    const base64 = Buffer.from(raw).toString('base64');
+    try {
+      subscriptionPng(base64);
+    } catch {
+      throw new StorageFailure('corrupt');
+    }
+    return base64;
   }
   readSubscriptionCatalogue(): SubscriptionCatalogue {
     const row = this.requireOpen()[0]

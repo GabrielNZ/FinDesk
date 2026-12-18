@@ -1,4 +1,8 @@
 import { civilDate } from '../../domain/civil-date';
+import {
+  parseCreateSubscription,
+  parseSubscriptionId,
+} from '../../application/subscription-creation';
 import { validateFacts } from '../../domain/finance';
 import { snapshotShape } from './snapshot-shape';
 import { parseCommitmentPreferences } from '../../application/commitment-preferences';
@@ -221,6 +225,8 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
 }
 
 export type StorageOperation =
+  | 'create-subscription'
+  | 'read-subscription-image'
   | 'read-subscription-catalogue'
   | 'read-subscription-cards-layout'
   | 'save-subscription-cards-layout'
@@ -465,6 +471,8 @@ export function validateRequest(value: unknown): WorkerRequest {
       'read-invoice-cards-layout',
       'read-commitment-cards-layout',
       'read-subscription-catalogue',
+      'create-subscription',
+      'read-subscription-image',
       'read-subscription-cards-layout',
       'save-subscription-cards-layout',
       'save-commitment-cards-layout',
@@ -528,6 +536,8 @@ export function validateRequest(value: unknown): WorkerRequest {
   else if (data['operation'] === 'classify-movement') parseClassificationRequest(data['payload']);
   else if (data['operation'] === 'classify-merchant') parseMerchantRequest(data['payload']);
   else if (data['operation'] === 'save-preferences') parsePreferences(data['payload']);
+  else if (data['operation'] === 'create-subscription') parseCreateSubscription(data['payload']);
+  else if (data['operation'] === 'read-subscription-image') parseSubscriptionId(data['payload']);
   else if (data['operation'] === 'save-card-layout') parseLayoutRequest(data['payload']);
   else if (data['operation'] === 'save-commitment-cards-layout')
     parseCommitmentCardsLayoutRequest(data['payload']);

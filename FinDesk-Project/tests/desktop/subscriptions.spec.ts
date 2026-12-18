@@ -9,6 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { subscriptionImage } from '../fixtures/subscription-image.mjs';
 
 async function launch(profile: string) {
   const env: Record<string, string> = { FINDESK_TEST_MODE: '1' };
@@ -50,6 +51,280 @@ async function choose(page: Page, label: string, value: string) {
     .locator(`[data-value="${value}"]`)
     .click();
 }
+
+async function openSubscriptionFilters(page: Page) {
+  const panel = page.getByRole('dialog', { name: 'Filtrar assinaturas', exact: true });
+  if (!(await panel.isVisible()))
+    await page.getByRole('button', { name: 'Filtros de assinaturas', exact: true }).click();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+async function selectSubscriptionFilter(page: Page, name: string, choice: string) {
+  const panel = await openSubscriptionFilters(page),
+    group = panel.getByRole('group', { name, exact: true });
+  if (choice === 'Todas') {
+    for (const checkbox of await group.getByRole('checkbox').all()) await checkbox.check();
+  } else await group.getByRole('checkbox', { name: choice, exact: true }).check();
+  if (choice !== 'Todas')
+    for (const checkbox of await group.getByRole('checkbox').all()) {
+      const label = await checkbox.evaluate((node) => node.closest('label')!.textContent!.trim());
+      if (label !== choice) await checkbox.uncheck();
+    }
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+}
+
+test('F11c revisão: select vertical, todos marcados, padrão e restauração', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-subscriptions-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const opened = await launch(profile);
+    app = opened.app;
+    const page = opened.page,
+      parent = page.locator('fd-subscription-page');
+    const baseline = await page.evaluate(async () => ({
+      demo: await window.finDesk!.storage.getDemo(),
+      layout: await window.finDesk!.storage.getSubscriptionCardsLayout(),
+    }));
+    const trigger = parent.getByRole('button', { name: 'Filtros de assinaturas', exact: true });
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const panel = page.getByRole('dialog', { name: 'Filtrar assinaturas', exact: true });
+    await expect(panel).toBeVisible();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const status = panel.getByRole('group', { name: 'Situação das assinaturas' }),
+      frequency = panel.getByRole('group', { name: 'Periodicidade das assinaturas' }),
+      payment = panel.getByRole('group', { name: 'Forma de pagamento das assinaturas' });
+    await expect(status.getByRole('checkbox', { name: 'Ativas', exact: true })).toBeChecked();
+    await expect(panel.getByRole('checkbox', { name: 'Todas', exact: true })).toHaveCount(0);
+    await expect(panel.getByRole('checkbox')).toHaveCount(6);
+    await expect(panel.locator('input:checked')).toHaveCount(5);
+    await payment.getByRole('checkbox', { name: 'Conta', exact: true }).uncheck();
+    await expect(parent.locator('.subscription-content')).toHaveCount(1);
+    await expect(parent.locator('.service-name')).toHaveText('Netflix');
+    await expect(panel).toBeVisible();
+    await frequency.getByRole('checkbox', { name: 'Mensais', exact: true }).uncheck();
+    await expect(parent.locator('.empty-services')).toBeVisible();
+    await frequency.getByRole('checkbox', { name: 'Anuais', exact: true }).click();
+    await expect(parent.locator('.service-name')).toHaveText('Netflix');
+    await payment.getByRole('checkbox', { name: 'Conta', exact: true }).check();
+    await expect(parent.locator('.subscription-content')).toHaveCount(3);
+    await expect(payment.getByRole('checkbox', { name: 'Cartão', exact: true })).toBeChecked();
+    await status.getByRole('checkbox', { name: 'Inativas', exact: true }).check();
+    await expect(parent.locator('.subscription-content')).toHaveCount(3);
+    await status.getByRole('checkbox', { name: 'Ativas', exact: true }).uncheck();
+    await expect(parent.locator('.empty-services')).toBeVisible();
+    await status.getByRole('checkbox', { name: 'Inativas', exact: true }).click();
+    await expect(parent.locator('.subscription-content')).toHaveCount(3);
+    await expect(panel.locator('input:checked')).toHaveCount(6);
+    const rows = await panel
+      .getByRole('checkbox')
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
+    expect(rows.every((top, index) => index === 0 || top > rows[index - 1]!)).toBe(true);
+    expect((await panel.boundingBox())!.width).toBeLessThan(250);
+    await expect(trigger.locator('.filter-count')).toHaveCount(0);
+    await page.screenshot({ path: 'test-results/f11c-filter-wide.png' });
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await openSubscriptionFilters(page);
+    await parent.getByRole('heading', { name: 'Serviços', exact: true }).click();
+    await expect(panel).toBeHidden();
+    await parent.getByRole('button', { name: 'Selecionar Netflix', exact: true }).click();
+    await openSubscriptionFilters(page);
+    await parent.getByRole('button', { name: 'Restaurar filtros', exact: true }).click();
+    await expect(panel).toBeHidden();
+    await expect(parent.locator('.selected-service')).toHaveCount(0);
+    await expect(parent.locator('.equivalent-total')).toContainText('R$ 109,79');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 950));
+    await openSubscriptionFilters(page);
+    await expect(status.getByRole('checkbox', { name: 'Inativas', exact: true })).not.toBeChecked();
+    const box = await panel.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(934);
+    await page.screenshot({ path: 'test-results/f11c-filter-narrow.png' });
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    expect(
+      await page.evaluate(async () => ({
+        demo: await window.finDesk!.storage.getDemo(),
+        layout: await window.finDesk!.storage.getSubscriptionCardsLayout(),
+      })),
+    ).toEqual(baseline);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F11c: painel com prévia, imagem local, cadastro idempotente sem cobrança e reabertura', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-subscriptions-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const opened = await launch(profile);
+    app = opened.app;
+    let page = opened.page;
+    const parent = page.locator('fd-subscription-page');
+    const baseline = await page.evaluate(async () => ({
+      demo: await window.finDesk!.storage.getDemo(),
+      layout: await window.finDesk!.storage.getSubscriptionCardsLayout(),
+    }));
+    await parent.getByRole('button', { name: 'Adicionar assinatura', exact: true }).click();
+    const form = page.locator('fd-subscription-form');
+    await form.getByRole('textbox', { name: 'Nome', exact: true }).fill('Meu Aplicativo');
+    await form.getByRole('textbox', { name: 'Valor em BRL', exact: true }).fill('29,90');
+    await form.locator('input[name="nextOn"]').fill('2026-11-01');
+    await expect(form.locator('.subscription-preview')).toContainText('R$ 29,90');
+    await form
+      .getByRole('group', { name: 'Pagamento da nova assinatura' })
+      .getByRole('button', { name: 'Cartão', exact: true })
+      .click();
+    const picker = form.getByLabel('Escolher imagem da assinatura');
+    await picker.setInputFiles({
+      name: 'invalida.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from('<svg/>'),
+    });
+    await expect(form.getByRole('alert')).toContainText('PNG ou JPG');
+    await picker.setInputFiles({
+      name: 'grande.png',
+      mimeType: 'image/png',
+      buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+    });
+    await expect(form.getByRole('alert')).toContainText('até 5 MB');
+    const jpeg = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 100;
+      c.height = 50;
+      c.getContext('2d')!.fillRect(0, 0, 100, 50);
+      return c.toDataURL('image/jpeg').split(',')[1]!;
+    });
+    await picker.setInputFiles({
+      name: 'foto.jpg',
+      mimeType: 'image/jpeg',
+      buffer: Buffer.from(jpeg, 'base64'),
+    });
+    await expect(form.locator('.preview-image img')).toBeVisible();
+    await form.getByRole('button', { name: 'Remover imagem', exact: true }).click();
+    await expect(form.locator('.preview-image')).toHaveText('MA');
+    await picker.setInputFiles({
+      name: 'logo.png',
+      mimeType: 'image/png',
+      buffer: subscriptionImage(256, 128),
+    });
+    await expect(form.locator('.preview-image img')).toBeVisible();
+    await parent.screenshot({ path: 'test-results/f11c-form-preview.png' });
+    await form.getByRole('button', { name: 'Salvar assinatura', exact: true }).dblclick();
+    await expect(form).toHaveCount(0);
+    await expect(parent.locator('.subscription-content')).toHaveCount(4);
+    await expect(parent.locator('.equivalent-total')).toContainText('R$ 139,69');
+    await expect(parent.locator('.charges-total')).toContainText('R$ 369,60');
+    const card = parent.locator('[data-card-id]').filter({
+      has: page.getByRole('button', { name: 'Selecionar Meu Aplicativo', exact: true }),
+    });
+    await expect
+      .poll(() => card.locator('img').evaluate((img) => (img as HTMLImageElement).naturalWidth))
+      .toBe(512);
+    const current = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    expect(current.ok).toBe(true);
+    if (!current.ok || !baseline.demo.ok) throw Error('Snapshot indisponível');
+    expect(current.value.facts.subscriptions.length).toBe(
+      baseline.demo.value.facts.subscriptions.length + 1,
+    );
+    expect(current.value.facts.movements).toEqual(baseline.demo.value.facts.movements);
+    expect(current.value.facts.purchases).toEqual(baseline.demo.value.facts.purchases);
+    expect(await page.evaluate(() => window.finDesk!.storage.getSubscriptionCardsLayout())).toEqual(
+      baseline.layout,
+    );
+    await parent.getByRole('button', { name: 'Expandir Meu Aplicativo', exact: true }).click();
+    await expect(parent.locator('.subscription-charge')).toHaveCount(0);
+    await expect(parent.locator('.price-point.expected')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await app.close();
+    app = undefined;
+    const reopened = await launch(profile);
+    app = reopened.app;
+    page = reopened.page;
+    await expect(
+      page.getByRole('button', { name: 'Selecionar Meu Aplicativo', exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() =>
+        page
+          .locator('[data-card-id]')
+          .filter({
+            has: page.getByRole('button', { name: 'Selecionar Meu Aplicativo', exact: true }),
+          })
+          .locator('img')
+          .evaluate((img) => (img as HTMLImageElement).naturalWidth),
+      )
+      .toBe(512);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F11c: cancelar preserva dados, anual sem imagem, filtros/seleção e Ver assinatura com retorno', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-subscriptions-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const opened = await launch(profile);
+    app = opened.app;
+    const page = opened.page,
+      parent = page.locator('fd-subscription-page');
+    const before = await page.evaluate(() => window.finDesk!.storage.getDemo());
+    await parent.getByRole('button', { name: 'Adicionar assinatura', exact: true }).click();
+    await page.locator('fd-subscription-form input[name="name"]').fill('Não salvar');
+    await page.keyboard.press('Escape');
+    expect(await page.evaluate(() => window.finDesk!.storage.getDemo())).toEqual(before);
+    await page.getByRole('button', { name: 'Entre salários', exact: true }).click();
+    await selectSubscriptionFilter(page, 'Periodicidade das assinaturas', 'Mensais');
+    await parent.getByRole('button', { name: 'Selecionar Netflix', exact: true }).click();
+    await parent.getByRole('button', { name: 'Adicionar assinatura', exact: true }).click();
+    const form = page.locator('fd-subscription-form');
+    await form.getByRole('textbox', { name: 'Nome', exact: true }).fill('Plano anual');
+    await form.getByRole('textbox', { name: 'Valor em BRL', exact: true }).fill('120,00');
+    await form
+      .getByRole('group', { name: 'Periodicidade da nova assinatura' })
+      .getByRole('button', { name: 'Anual', exact: true })
+      .click();
+    await form.locator('input[name="nextOn"]').fill('2026-11-02');
+    await form
+      .getByRole('group', { name: 'Pagamento da nova assinatura' })
+      .getByRole('button', { name: 'Cartão', exact: true })
+      .click();
+    await expect(form.locator('.subscription-preview')).toContainText('R$ 10,00');
+    await form.locator('select[name="accountId"]').selectOption('demo-u');
+    await expect(form.locator('.subscription-preview')).toContainText('US$ 10,00');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 1000));
+    await form.screenshot({ path: 'test-results/f11c-form-narrow.png' });
+    await form.getByRole('button', { name: 'Salvar assinatura', exact: true }).click();
+    await expect(parent.locator('.selected-service strong')).toHaveText(['Netflix']);
+    await expect(parent.locator('.service-name')).not.toContainText(['Plano anual']);
+    await parent.getByRole('button', { name: 'Ver assinatura', exact: true }).click();
+    await expect(parent.locator('.selected-service strong')).toHaveText(['Plano anual']);
+    await expect(parent.locator('.equivalent-total')).toContainText('US$ 10,00');
+    await expect(parent.locator('.charges-total')).toContainText('—');
+    await parent.getByRole('button', { name: 'Voltar à consulta anterior', exact: true }).click();
+    await expect(parent.locator('.selected-service strong')).toHaveText(['Netflix']);
+    await expect(page.getByRole('button', { name: 'Entre salários', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const filters = await openSubscriptionFilters(page);
+    await expect(
+      filters
+        .getByRole('group', { name: 'Periodicidade das assinaturas' })
+        .getByRole('checkbox', { name: 'Mensais', exact: true }),
+    ).toBeChecked();
+    await page.keyboard.press('Escape');
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
 
 test('F11b: gráfico individual, previsão separada, dica/teclado/resize e consulta sem escrita', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'findesk-subscriptions-ui-'));
@@ -148,6 +423,7 @@ test('F11b: gráfico individual, previsão separada, dica/teclado/resize e consu
     await expect(chart.getByRole('tooltip')).toContainText('20/10/2027');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
+    await expect(parent.locator('fd-subscription-price-chart')).toHaveCount(0);
     await choose(page, 'Moeda', 'USD');
     await parent.getByRole('button', { name: 'Expandir Netflix', exact: true }).click();
     await expect(chart.locator('.price-comparison')).toContainText('US$ 2,00');
@@ -186,35 +462,17 @@ test('F11a: três cards, filtros/conta/moeda e mês sem gerar cobranças ou grav
       commitments: await window.finDesk!.storage.getCommitmentCardsLayout(),
     }));
     await parent.screenshot({ path: 'test-results/f11a-catalogue-wide.png' });
-    await parent
-      .getByRole('group', { name: 'Periodicidade das assinaturas' })
-      .getByRole('button', { name: 'Anuais', exact: true })
-      .click();
+    await selectSubscriptionFilter(page, 'Periodicidade das assinaturas', 'Anuais');
     await expect(parent.locator('.subscription-content')).toHaveCount(1);
     await expect(parent.locator('.service-price')).toContainText('R$ 239,90');
     await expect(parent.locator('.equivalent-total')).toContainText('R$ 19,99');
-    await parent
-      .getByRole('group', { name: 'Periodicidade das assinaturas' })
-      .getByRole('button', { name: 'Todas', exact: true })
-      .click();
-    await parent
-      .getByRole('group', { name: 'Forma de pagamento das assinaturas' })
-      .getByRole('button', { name: 'Cartão', exact: true })
-      .click();
+    await selectSubscriptionFilter(page, 'Periodicidade das assinaturas', 'Todas');
+    await selectSubscriptionFilter(page, 'Forma de pagamento das assinaturas', 'Cartão');
     await expect(parent.locator('.service-name')).toHaveText('Netflix');
-    await parent
-      .getByRole('group', { name: 'Situação das assinaturas' })
-      .getByRole('button', { name: 'Inativas', exact: true })
-      .click();
+    await selectSubscriptionFilter(page, 'Situação das assinaturas', 'Inativas');
     await expect(parent.locator('.empty-services')).toBeVisible();
-    await parent
-      .getByRole('group', { name: 'Situação das assinaturas' })
-      .getByRole('button', { name: 'Ativas', exact: true })
-      .click();
-    await parent
-      .getByRole('group', { name: 'Forma de pagamento das assinaturas' })
-      .getByRole('button', { name: 'Todas', exact: true })
-      .click();
+    await selectSubscriptionFilter(page, 'Situação das assinaturas', 'Ativas');
+    await selectSubscriptionFilter(page, 'Forma de pagamento das assinaturas', 'Todas');
     await page.getByRole('button', { name: 'Expandir seleção do mês', exact: true }).click();
     await page.getByRole('button', { name: 'Próximo mês', exact: true }).click();
     await expect(parent.locator('.subscription-content')).toHaveCount(3);
@@ -327,35 +585,27 @@ test('F11a revisão: seleção múltipla soma, restaura filtros sem gravar e ges
       .getByRole('button', { name: 'Desselecionar Serviço anual', exact: true })
       .press('Enter');
     await expect(parent.locator('.charges-total')).toContainText('R$ 129,70');
-    await parent
-      .getByRole('group', { name: 'Forma de pagamento das assinaturas' })
-      .getByRole('button', { name: 'Conta', exact: true })
-      .click();
+    await selectSubscriptionFilter(page, 'Forma de pagamento das assinaturas', 'Conta');
     await expect(parent.locator('.selected-service strong')).toHaveText(['Serviço mensal']);
     await expect(parent.locator('.charges-total')).toContainText('R$ 39,90');
-    await parent
-      .getByRole('group', { name: 'Periodicidade das assinaturas' })
-      .getByRole('button', { name: 'Mensais', exact: true })
-      .click();
-    await parent
-      .getByRole('group', { name: 'Situação das assinaturas' })
-      .getByRole('button', { name: 'Todas', exact: true })
-      .click();
+    await selectSubscriptionFilter(page, 'Periodicidade das assinaturas', 'Mensais');
+    await selectSubscriptionFilter(page, 'Situação das assinaturas', 'Todas');
     await parent.getByRole('button', { name: 'Restaurar filtros', exact: true }).click();
     await expect(parent.locator('.selected-service')).toHaveCount(0);
     await expect(parent.locator('.selected-card')).toHaveCount(0);
     await expect(parent.locator('.subscription-content')).toHaveCount(3);
     await expect(parent.locator('.charges-total')).toContainText('R$ 369,60');
     await expect(parent.locator('.equivalent-total')).toContainText('R$ 109,79');
+    const filters = await openSubscriptionFilters(page);
     await expect(
-      parent
+      filters
         .getByRole('group', { name: 'Situação das assinaturas' })
-        .getByRole('button', { name: 'Ativas', exact: true }),
-    ).toHaveAttribute('aria-pressed', 'true');
+        .getByRole('checkbox', { name: 'Ativas', exact: true }),
+    ).toBeChecked();
     for (const name of ['Periodicidade das assinaturas', 'Forma de pagamento das assinaturas'])
-      await expect(
-        parent.getByRole('group', { name }).getByRole('button', { name: 'Todas', exact: true }),
-      ).toHaveAttribute('aria-pressed', 'true');
+      for (const checkbox of await filters.getByRole('group', { name }).getByRole('checkbox').all())
+        await expect(checkbox).toBeChecked();
+    await page.keyboard.press('Escape');
     expect(
       await page.evaluate(async () => ({
         demo: await window.finDesk!.storage.getDemo(),
@@ -365,10 +615,7 @@ test('F11a revisão: seleção múltipla soma, restaura filtros sem gravar e ges
     await parent.locator('[data-resize-id="subscription:sub-card"]').press('ArrowDown');
     await expect(netflix).not.toHaveClass(/selected-card/);
     await parent.getByRole('button', { name: 'Selecionar Netflix', exact: true }).click();
-    await parent
-      .getByRole('group', { name: 'Forma de pagamento das assinaturas' })
-      .getByRole('button', { name: 'Conta', exact: true })
-      .click();
+    await selectSubscriptionFilter(page, 'Forma de pagamento das assinaturas', 'Conta');
     await expect(parent.locator('.summary-context')).toContainText(
       'Todas as assinaturas no filtro',
     );
@@ -436,10 +683,7 @@ test('F11a: organiza/redimensiona com filtro, preserva ocultos, repete falha e r
     let page = opened.page;
     const parent = page.locator('fd-subscription-page');
     await expect(parent.locator('.subscription-content')).toHaveCount(3);
-    await parent
-      .getByRole('group', { name: 'Periodicidade das assinaturas' })
-      .getByRole('button', { name: 'Anuais', exact: true })
-      .click();
+    await selectSubscriptionFilter(page, 'Periodicidade das assinaturas', 'Anuais');
     await parent.locator('[data-resize-id="subscription:sub-anual"]').press('ArrowDown');
     await expect
       .poll(async () => {
@@ -458,14 +702,8 @@ test('F11a: organiza/redimensiona com filtro, preserva ocultos, repete falha e r
         .filter((card) => card.id !== 'subscription:sub-anual')
         .every((card) => card.rows === 3.75),
     ).toBe(true);
-    await parent
-      .getByRole('group', { name: 'Periodicidade das assinaturas' })
-      .getByRole('button', { name: 'Todas', exact: true })
-      .click();
-    await parent
-      .getByRole('group', { name: 'Forma de pagamento das assinaturas' })
-      .getByRole('button', { name: 'Conta', exact: true })
-      .click();
+    await selectSubscriptionFilter(page, 'Periodicidade das assinaturas', 'Todas');
+    await selectSubscriptionFilter(page, 'Forma de pagamento das assinaturas', 'Conta');
     await parent.locator('[data-focus-id="subscription:sub-anual"]').press('Home');
     await expect
       .poll(async () => {

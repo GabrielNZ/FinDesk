@@ -21,8 +21,12 @@
                   [class.netflix-visual]="row.profile.id === 'sub-card'"
                   aria-hidden="true"
                 >
-                  @if (row.profile.id === 'sub-card') {
+                  @if (images()[row.profile.id]; as image) {
+                    <img [src]="image" alt="" draggable="false" />
+                  } @else if (row.profile.id === 'sub-card') {
                     <img src="services/netflix.svg" alt="" draggable="false" />
+                  } @else if (row.profile.origin.sourceId === 'findesk-manual-subscription') {
+                    <span>{{ initials(row.profile.name) }}</span>
                   } @else {
                     <i
                       [class]="
@@ -99,55 +103,104 @@
           >{{ visible().length }} {{ visible().length === 1 ? 'serviço' : 'serviços' }}</span
         >
       </div>
-      <div class="filters" role="group" aria-label="Situação das assinaturas">
-        @for (item of statuses; track item.id) {
-          <button
-            type="button"
-            [attr.aria-pressed]="status() === item.id"
-            (click)="status.set(item.id)"
-          >
-            {{ item.label }}
-          </button>
+      <button
+        #filterTrigger
+        class="subscription-filter-trigger"
+        type="button"
+        popovertarget="subscription-filter-options"
+        aria-label="Filtros de assinaturas"
+        title="Filtros de assinaturas"
+        aria-haspopup="dialog"
+        aria-controls="subscription-filter-options"
+        [attr.aria-expanded]="filtersOpen()"
+      >
+        <i class="pi pi-filter" aria-hidden="true"></i>
+        @if (activeFilterGroups()) {
+          <span class="filter-count" aria-hidden="true">{{ activeFilterGroups() }}</span>
         }
-      </div>
-      <div class="filters" role="group" aria-label="Periodicidade das assinaturas">
-        @for (item of frequencies; track item.id) {
-          <button
-            type="button"
-            [attr.aria-pressed]="frequency() === item.id"
-            (click)="frequency.set(item.id)"
-          >
-            {{ item.label }}
-          </button>
-        }
-      </div>
-      <div class="filters" role="group" aria-label="Forma de pagamento das assinaturas">
-        @for (item of payments; track item.id) {
-          <button
-            type="button"
-            [attr.aria-pressed]="payment() === item.id"
-            (click)="payment.set(item.id)"
-          >
-            {{ item.label }}
-          </button>
-        }
+      </button>
+      <div
+        #filterPanel
+        id="subscription-filter-options"
+        class="subscription-filter-panel"
+        popover="auto"
+        role="dialog"
+        aria-label="Filtrar assinaturas"
+        (toggle)="filterToggled($event)"
+        (keydown.escape)="closeFilters($event)"
+        (focusout)="filterBlur($event)"
+      >
+        <fieldset aria-label="Situação das assinaturas">
+          @for (item of statuses; track item.id) {
+            <label
+              ><input
+                type="checkbox"
+                [checked]="status().includes(item.id)"
+                (change)="toggleChoice(status, item.id, $event, allStatuses)"
+              />{{ item.label }}</label
+            >
+          }
+        </fieldset>
+        <fieldset aria-label="Periodicidade das assinaturas">
+          @for (item of frequencies; track item.id) {
+            <label
+              ><input
+                type="checkbox"
+                [checked]="frequency().includes(item.id)"
+                (change)="toggleChoice(frequency, item.id, $event, allFrequencies)"
+              />{{ item.label }}</label
+            >
+          }
+        </fieldset>
+        <fieldset aria-label="Forma de pagamento das assinaturas">
+          @for (item of payments; track item.id) {
+            <label
+              ><input
+                type="checkbox"
+                [checked]="payment().includes(item.id)"
+                (change)="toggleChoice(payment, item.id, $event, allPayments)"
+              />{{ item.label }}</label
+            >
+          }
+        </fieldset>
       </div>
       <button class="restore-filters" type="button" (click)="restoreFilters()">
         <i class="pi pi-filter-slash" aria-hidden="true"></i> Restaurar filtros
       </button>
+      <button class="add-subscription" type="button" (click)="openForm()" [disabled]="adding()">
+        <i class="pi pi-plus" aria-hidden="true"></i> Adicionar assinatura
+      </button>
       <fd-card-layout-action />
     </div>
-    <fd-card-board
-      [content]="service"
-      [visibleCards]="ids()"
-      [titles]="titles()"
-      [selectionEnabled]="true"
-      [selectedCards]="selected()"
-      (cardSelected)="select($event)"
-    />
-    @if (!visible().length && layout.state() === 'ready') {
-      <p class="empty-services">Nenhuma assinatura neste filtro.</p>
+    @if (createdId()) {
+      <div class="created-notice" role="status">
+        Assinatura cadastrada.
+        @if (!createdVisible()) {
+          <button type="button" (click)="viewCreated()">Ver assinatura</button>
+        }
+        @if (returnQuery()) {
+          <button type="button" (click)="returnToQuery()">Voltar à consulta anterior</button>
+        }
+      </div>
     }
+    <div class="subscription-body" [class.editor-open]="adding()">
+      <div>
+        <fd-card-board
+          [content]="service"
+          [visibleCards]="ids()"
+          [titles]="titles()"
+          [selectionEnabled]="true"
+          [selectedCards]="selected()"
+          (cardSelected)="select($event)"
+        />
+        @if (!visible().length && layout.state() === 'ready') {
+          <p class="empty-services">Nenhuma assinatura neste filtro.</p>
+        }
+      </div>
+      @if (adding()) {
+        <fd-subscription-form (closed)="closeForm()" (created)="created($event)" />
+      }
+    </div>
     <ng-template #service let-id>
       @if (byId().get(id); as row) {
         <div class="subscription-content" [attr.data-subscription-id]="row.profile.id">
@@ -158,14 +211,21 @@
                 [class.netflix-visual]="row.profile.id === 'sub-card'"
                 aria-hidden="true"
               >
-                @if (row.profile.id === 'sub-card') {
+                @if (images()[row.profile.id]; as image) {
+                  <img [src]="image" alt="" draggable="false" />
+                } @else if (row.profile.id === 'sub-card') {
                   <img src="services/netflix.svg" alt="" draggable="false" />
+                } @else if (row.profile.origin.sourceId === 'findesk-manual-subscription') {
+                  <span class="service-initials">{{ initials(row.profile.name) }}</span>
                 } @else {
                   <i
                     [class]="row.fact.periodicity === 'annual' ? 'pi pi-calendar' : 'pi pi-desktop'"
                   ></i>
                 }
               </div>
+              @if (row.profile.image && images()[row.profile.id] === null) {
+                <small class="image-unavailable">Imagem indisponível</small>
+              }
             </div>
             <div class="service-info">
               <header>

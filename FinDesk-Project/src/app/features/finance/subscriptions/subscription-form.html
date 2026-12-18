@@ -1,0 +1,144 @@
+<form class="subscription-form" (ngSubmit)="save()" aria-label="Adicionar assinatura">
+  <header>
+    <h2>Adicionar assinatura</h2>
+    <button
+      type="button"
+      aria-label="Fechar cadastro de assinatura"
+      [disabled]="busy()"
+      (click)="cancel()"
+    >
+      <i class="pi pi-times" aria-hidden="true"></i>
+    </button>
+  </header>
+  <fieldset [disabled]="busy()">
+    <div class="subscription-preview" aria-label="Prévia da assinatura">
+      <div class="preview-image">
+        @if (image()) {
+          <img [src]="'data:image/png;base64,' + image()" alt="Prévia da imagem escolhida" />
+        } @else {
+          <span>{{ initials() }}</span>
+        }
+      </div>
+      <div>
+        <strong>{{ name().trim() || 'Nova assinatura' }}</strong
+        ><b>{{ preview()?.value ?? '—' }}</b
+        ><small>{{ periodicity() === 'annual' ? 'por ano' : 'por mês' }}</small>
+        @if (periodicity() === 'annual') {
+          <small>Equivalente mensal {{ preview()?.equivalent ?? '—' }}</small>
+        }
+        <small>{{ nextOn() ? date(nextOn()) : 'Próxima cobrança' }}</small>
+      </div>
+    </div>
+    <div class="image-actions">
+      <label class="image-picker"
+        >{{ image() ? 'Trocar imagem' : 'Escolher imagem'
+        }}<input
+          type="file"
+          accept="image/png,image/jpeg"
+          (change)="chooseImage($event)"
+          aria-label="Escolher imagem da assinatura"
+      /></label>
+      @if (image()) {
+        <button type="button" (click)="removeImage()">Remover imagem</button>
+      }
+    </div>
+    <small class="hint">PNG ou JPG · até 5 MB · imagem inteira, sem corte</small>
+    @if (imageBusy()) {
+      <p role="status">Preparando imagem…</p>
+    }
+    @if (imageError()) {
+      <p role="alert">{{ imageError() }}</p>
+    }
+    <label
+      >Nome<input
+        name="name"
+        autocomplete="off"
+        maxlength="100"
+        required
+        [ngModel]="name()"
+        (ngModelChange)="name.set($event)"
+    /></label>
+    <div class="frequency" role="group" aria-label="Periodicidade da nova assinatura">
+      <button
+        type="button"
+        [attr.aria-pressed]="periodicity() === 'monthly'"
+        (click)="periodicity.set('monthly')"
+      >
+        Mensal</button
+      ><button
+        type="button"
+        [attr.aria-pressed]="periodicity() === 'annual'"
+        (click)="periodicity.set('annual')"
+      >
+        Anual
+      </button>
+    </div>
+    <div class="pair">
+      <label
+        >Valor em {{ account().openingBalance.currency
+        }}<input
+          name="amount"
+          inputmode="decimal"
+          required
+          placeholder="0,00"
+          [ngModel]="amount()"
+          (ngModelChange)="amount.set($event)"
+      /></label>
+      <label
+        >Próxima cobrança<input
+          name="nextOn"
+          type="date"
+          required
+          [min]="context.snapshot()!.asOf"
+          [ngModel]="nextOn()"
+          (ngModelChange)="nextOn.set($event)"
+      /></label>
+    </div>
+    <label
+      >Conta<select
+        name="accountId"
+        [ngModel]="accountId()"
+        (ngModelChange)="chooseAccount($event)"
+      >
+        @for (item of context.snapshot()!.facts.accounts; track item.id) {
+          <option [value]="item.id">{{ item.name }} · {{ item.openingBalance.currency }}</option>
+        }
+      </select></label
+    >
+    <div class="frequency" role="group" aria-label="Pagamento da nova assinatura">
+      <button
+        type="button"
+        [attr.aria-pressed]="paymentKind() === 'account'"
+        (click)="paymentKind.set('account')"
+      >
+        Conta</button
+      ><button
+        type="button"
+        [disabled]="!cards().length"
+        [attr.aria-pressed]="paymentKind() === 'card'"
+        (click)="paymentKind.set('card'); cardId.set(cards()[0]?.id ?? '')"
+      >
+        Cartão
+      </button>
+    </div>
+    @if (paymentKind() === 'card') {
+      <label
+        >Cartão<select name="cardId" [ngModel]="cardId()" (ngModelChange)="cardId.set($event)">
+          @for (item of cards(); track item.id) {
+            <option [value]="item.id">Final {{ item.lastDigits }}</option>
+          }
+        </select></label
+      >
+    }
+    <p class="hint">Cadastro sem cobranças registradas. A previsão não altera o saldo.</p>
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+    <footer>
+      <button type="button" (click)="cancel()">Cancelar</button
+      ><button type="submit" [disabled]="imageBusy()">
+        {{ busy() ? 'Salvando…' : 'Salvar assinatura' }}
+      </button>
+    </footer>
+  </fieldset>
+</form>

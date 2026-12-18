@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const {
+  parseCreateSubscription,
+  planSubscription,
+} = require('../../out/application/subscription-creation.js');
+const {
   subscriptionPriceChart,
   subscriptionPriceGeometry,
 } = require('../../out/application/subscription-price-chart.js');
@@ -47,6 +51,99 @@ function priceFixture() {
   ).find((item) => item.profile.id === 'sub-card');
   return { s, row };
 }
+
+test('F11c: cadastro mensal/anual só acrescenta acompanhamento, com conta/moeda e sem histórico inventado', () => {
+  const s = snapshot(),
+    catalogue = initialSubscriptions(s),
+    before = JSON.stringify({ s, catalogue });
+  const input = {
+    requestId: '10000000-0000-4000-8000-000000000001',
+    name: 'Meu Serviço',
+    accountId: 'demo-a',
+    paymentKind: 'account',
+    paymentId: 'demo-a',
+    periodicity: 'monthly',
+    amountMinor: 2990,
+    nextExpectedOn: '2026-11-01',
+    imagePng: null,
+  };
+  const result = planSubscription(s, catalogue, input, 'sub-manual');
+  assert.equal(JSON.stringify({ s, catalogue }), before);
+  assert.deepEqual(result.snapshot.facts.movements, s.facts.movements);
+  assert.deepEqual(result.snapshot.facts.purchases, s.facts.purchases);
+  assert.deepEqual(result.snapshot.facts.invoices, s.facts.invoices);
+  const rows = subscriptionRows(
+    result.snapshot,
+    result.catalogue,
+    'all',
+    'original',
+    DEMO_EXCHANGE_RATE,
+  );
+  assert.equal(rows.at(-1).history.length, 0);
+  assert.equal(
+    subscriptionSummary(rows, result.snapshot, 'original', DEMO_EXCHANGE_RATE).values[0].minorUnits,
+    13969,
+  );
+  assert.equal(
+    subscriptionChargeTotals(rows, result.snapshot, 'original', DEMO_EXCHANGE_RATE).values[0]
+      .minorUnits,
+    36960,
+  );
+  const annual = planSubscription(
+    s,
+    catalogue,
+    {
+      ...input,
+      periodicity: 'annual',
+      accountId: 'demo-u',
+      paymentId: 'demo-u',
+      amountMinor: 12000,
+    },
+    'sub-usd',
+  );
+  assert.equal(annual.snapshot.facts.subscriptions.at(-1).billingAmount.currency, 'USD');
+  assert.equal(
+    subscriptionRows(annual.snapshot, annual.catalogue, 'demo-u', 'original', null)[0].equivalent
+      .minorUnits,
+    1000,
+  );
+});
+test('F11c: contrato fechado rejeita valor/data, conta/cartão, imagem e campos inesperados', () => {
+  const s = snapshot(),
+    catalogue = initialSubscriptions(s);
+  const input = {
+    requestId: '10000000-0000-4000-8000-000000000001',
+    name: 'Serviço',
+    accountId: 'demo-a',
+    paymentKind: 'card',
+    paymentId: 'card-demo',
+    periodicity: 'monthly',
+    amountMinor: 2990,
+    nextExpectedOn: '2026-11-01',
+    imagePng: null,
+  };
+  assert.equal(
+    planSubscription(s, catalogue, input, 'sub-new').catalogue.services.at(-1).payment.id,
+    'card-demo',
+  );
+  for (const patch of [
+    { amountMinor: 0 },
+    { amountMinor: 1.1 },
+    { amountMinor: Number.MAX_SAFE_INTEGER + 1 },
+    { name: ' ' },
+    { nextExpectedOn: '2026-10-28' },
+    { nextExpectedOn: '2026-02-30' },
+    { accountId: 'missing' },
+    { paymentId: '../file' },
+    { paymentId: 'missing' },
+    { accountId: 'demo-u' },
+    { periodicity: 'weekly' },
+    { imagePng: 'data:image/svg+xml,evil' },
+    { extra: true },
+  ])
+    assert.throws(() => planSubscription(s, catalogue, { ...input, ...patch }, 'sub-new'));
+  assert.throws(() => parseCreateSubscription({ ...input, requestId: 'not-uuid' }));
+});
 test('F11b: diferença original, percentual e previsão isolada sem alterar fatos', () => {
   const { s, row } = priceFixture(),
     before = JSON.stringify({ s, row });

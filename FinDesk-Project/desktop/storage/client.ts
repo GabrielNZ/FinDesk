@@ -93,6 +93,14 @@ export class StorageClient {
   > {
     return this.request('read-subscription-catalogue');
   }
+  createSubscription(
+    value: import('../../shared/subscriptions').CreateSubscription,
+  ): Promise<StorageResult<import('../../shared/subscriptions').SubscriptionCreated>> {
+    return this.request('create-subscription', value);
+  }
+  getSubscriptionImage(id: string): Promise<StorageResult<string | null>> {
+    return this.request('read-subscription-image', id);
+  }
   getSubscriptionCardsLayout(): Promise<StorageResult<CardLayout | null>> {
     return this.request('read-subscription-cards-layout');
   }

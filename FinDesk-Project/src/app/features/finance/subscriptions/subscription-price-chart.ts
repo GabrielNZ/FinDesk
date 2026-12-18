@@ -74,7 +74,7 @@ export class SubscriptionPriceChartComponent {
       if (this.active() === null) return;
       const dismiss = () => this.clear();
       const escape = (event: KeyboardEvent) => {
-        if (event.key !== 'Escape') return;
+        if (event.key !== 'Escape' || this.active() === null) return;
         event.preventDefault();
         event.stopPropagation();
         this.clear();

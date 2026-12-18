@@ -165,6 +165,11 @@ export const DEMO_MIGRATIONS: readonly Migration[] = [
         .run(JSON.stringify(catalogue));
     },
   },
+  {
+    version: 13,
+    sql: `CREATE TABLE subscription_requests (request_id TEXT PRIMARY KEY, subscription_id TEXT NOT NULL UNIQUE, payload_hash TEXT NOT NULL) STRICT;
+      CREATE TABLE subscription_images (subscription_id TEXT PRIMARY KEY, png BLOB NOT NULL CHECK (length(png) <= 1200000)) STRICT;`,
+  },
 ];
 export const PREFERENCE_MIGRATIONS: readonly Migration[] = [
   {

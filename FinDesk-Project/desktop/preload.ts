@@ -23,6 +23,8 @@ const api: DesktopApi = Object.freeze({
       ipcRenderer.invoke('findesk:commitment-payment-register', value),
     getCommitmentCardsLayout: () => ipcRenderer.invoke('findesk:commitment-cards-layout-read'),
     getSubscriptionCatalogue: () => ipcRenderer.invoke('findesk:subscription-catalogue-read'),
+    createSubscription: (value) => ipcRenderer.invoke('findesk:subscription-create', value),
+    getSubscriptionImage: (id) => ipcRenderer.invoke('findesk:subscription-image-read', id),
     getSubscriptionCardsLayout: () => ipcRenderer.invoke('findesk:subscription-cards-layout-read'),
     saveSubscriptionCardsLayout: (value) =>
       ipcRenderer.invoke('findesk:subscription-cards-layout-save', value),

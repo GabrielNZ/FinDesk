@@ -75,10 +75,14 @@ export type StorageResult<T> =
 
 export interface StorageInfo {
   readonly environment: 'demo';
-  readonly schemaVersion: 12;
+  readonly schemaVersion: 13;
 }
 
 export interface StorageApi {
+  createSubscription(
+    value: import('./subscriptions').CreateSubscription,
+  ): Promise<StorageResult<import('./subscriptions').SubscriptionCreated>>;
+  getSubscriptionImage(id: string): Promise<StorageResult<string | null>>;
   getSubscriptionCatalogue(): Promise<
     StorageResult<import('./subscriptions').SubscriptionCatalogue>
   >;
@@ -140,6 +144,8 @@ export interface StorageApi {
 }
 
 export const STORAGE_CHANNELS = {
+  createSubscription: 'findesk:subscription-create',
+  readSubscriptionImage: 'findesk:subscription-image-read',
   readSubscriptionCatalogue: 'findesk:subscription-catalogue-read',
   readSubscriptionCardsLayout: 'findesk:subscription-cards-layout-read',
   saveSubscriptionCardsLayout: 'findesk:subscription-cards-layout-save',

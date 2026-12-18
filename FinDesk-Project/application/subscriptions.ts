@@ -40,7 +40,12 @@ export function parseSubscriptionCatalogue(
     throw new Error('Versão de assinaturas incompatível.');
   const seen = new Set<string>();
   const services = data['services'].map((input) => {
-    const profile = object(input, 'id,name,origin,payment,status');
+    const hasImage = input !== null && typeof input === 'object' && 'image' in input;
+    const profile = object(
+      input,
+      hasImage ? 'id,image,name,origin,payment,status' : 'id,name,origin,payment,status',
+    );
+    if (hasImage && profile['image'] !== 'local') throw new Error('Imagem inválida.');
     const id = text(profile['id']);
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(id) || seen.has(id))
       throw new Error('Assinatura repetida ou inválida.');
@@ -76,6 +81,7 @@ export function parseSubscriptionCatalogue(
         sourceId: text(origin['sourceId']),
         externalId: origin['externalId'] === null ? null : text(origin['externalId']),
       },
+      ...(hasImage ? { image: 'local' as const } : {}),
     };
   });
   return { version: 1, services };

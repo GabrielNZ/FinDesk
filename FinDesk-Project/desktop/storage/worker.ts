@@ -17,6 +17,12 @@ try {
       id = request.id;
       let value: unknown;
       switch (request.operation) {
+        case 'create-subscription':
+          value = store.createSubscription(request.payload);
+          break;
+        case 'read-subscription-image':
+          value = store.readSubscriptionImage(request.payload);
+          break;
         case 'read-subscription-catalogue':
           value = store.readSubscriptionCatalogue();
           break;
