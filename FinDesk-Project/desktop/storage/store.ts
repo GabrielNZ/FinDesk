@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import {
   parseCreateSubscription,
+  parseEditSubscription,
+  planSubscriptionEdit,
   parseSubscriptionId,
   planSubscription,
 } from '../../application/subscription-creation';
@@ -789,7 +791,7 @@ export class DemoStore {
 
   info(): StorageInfo {
     this.requireOpen();
-    return { environment: 'demo', schemaVersion: 13 };
+    return { environment: 'demo', schemaVersion: 14 };
   }
 
   private requireOpen(): [DatabaseSync, DatabaseSync] {
@@ -845,6 +847,7 @@ export class DemoStore {
       this.writeRuleState(initialCategoryRules(fresh.facts.movements));
       this.writeMerchants(initialMerchants(fresh));
       demo.exec('DELETE FROM expense_requests');
+      demo.exec('DELETE FROM subscription_edits');
       demo.exec('DELETE FROM subscription_images');
       demo.exec('DELETE FROM subscription_requests');
       demo.exec('DELETE FROM expense_edits');
@@ -1493,10 +1496,17 @@ export class DemoStore {
     }
   }
   createSubscription(value: unknown): SubscriptionCreated {
-    let input;
+    return this.saveSubscription(value, 'create');
+  }
+  editSubscription(value: unknown): SubscriptionCreated {
+    return this.saveSubscription(value, 'edit');
+  }
+  private saveSubscription(value: unknown, operation: 'create' | 'edit'): SubscriptionCreated {
+    let input, edit, png;
     try {
-      input = parseCreateSubscription(value);
-      if (input.imagePng) subscriptionPng(input.imagePng);
+      edit = operation === 'edit' ? parseEditSubscription(value) : null;
+      input = edit ?? parseCreateSubscription(value);
+      png = input.imagePng ? subscriptionPng(input.imagePng) : null;
     } catch {
       throw new StorageFailure('invalid-request');
     }
@@ -1507,7 +1517,9 @@ export class DemoStore {
       const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
       const prior = demo
         .prepare(
-          'SELECT subscription_id, payload_hash FROM subscription_requests WHERE request_id=?',
+          edit
+            ? 'SELECT subscription_id, payload_hash FROM subscription_edits WHERE request_id=?'
+            : 'SELECT subscription_id, payload_hash FROM subscription_requests WHERE request_id=?',
         )
         .get(input.requestId);
       if (prior) {
@@ -1520,9 +1532,17 @@ export class DemoStore {
           throw new StorageFailure('corrupt');
         return { subscriptionId: id, snapshot, catalogue };
       }
+      if (edit) {
+        const profile = catalogue.services.find((item) => item.id === edit.subscriptionId);
+        if (!profile) throw new StorageFailure('invalid-request');
+        if ((profile.revision ?? 0) !== edit.expectedRevision)
+          throw new StorageFailure('subscription-conflict');
+      }
       let result;
       try {
-        result = planSubscription(snapshot, catalogue, input, randomUUID());
+        result = edit
+          ? planSubscriptionEdit(snapshot, catalogue, edit)
+          : planSubscription(snapshot, catalogue, input, randomUUID());
       } catch {
         throw new StorageFailure('invalid-request');
       }
@@ -1540,13 +1560,24 @@ export class DemoStore {
         ) !== 1
       )
         throw new StorageFailure('corrupt');
-      if (input.imagePng)
+      if (png)
         demo
-          .prepare('INSERT INTO subscription_images VALUES (?,?)')
-          .run(result.subscriptionId, subscriptionPng(input.imagePng));
-      demo
-        .prepare('INSERT INTO subscription_requests VALUES (?,?,?)')
-        .run(input.requestId, result.subscriptionId, hash);
+          .prepare(
+            'INSERT INTO subscription_images VALUES (?,?) ON CONFLICT(subscription_id) DO UPDATE SET png=excluded.png',
+          )
+          .run(result.subscriptionId, png);
+      else if (edit?.imageAction === 'remove')
+        demo
+          .prepare('DELETE FROM subscription_images WHERE subscription_id=?')
+          .run(result.subscriptionId);
+      if (edit)
+        demo
+          .prepare('INSERT INTO subscription_edits VALUES (?,?,?,?)')
+          .run(input.requestId, result.subscriptionId, hash, edit.expectedRevision + 1);
+      else
+        demo
+          .prepare('INSERT INTO subscription_requests VALUES (?,?,?)')
+          .run(input.requestId, result.subscriptionId, hash);
       return result;
     });
   }

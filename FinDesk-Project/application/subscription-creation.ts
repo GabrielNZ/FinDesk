@@ -3,6 +3,8 @@ import { money } from '../domain/money';
 import type { DemoSnapshot } from '../shared/storage-api';
 import type {
   CreateSubscription,
+  EditSubscription,
+  SubscriptionProfile,
   SubscriptionCatalogue,
   SubscriptionCreated,
 } from '../shared/subscriptions';
@@ -66,6 +68,103 @@ export function parseCreateSubscription(value: unknown): CreateSubscription {
     imagePng: image as string | null,
   };
 }
+export function parseEditSubscription(value: unknown): EditSubscription {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new RangeError('Pedido inválido.');
+  const { subscriptionId, expectedRevision, imageAction, ...fields } = value as Record<
+    string,
+    unknown
+  >;
+  const input = parseCreateSubscription(fields);
+  if (
+    typeof expectedRevision !== 'number' ||
+    !Number.isSafeInteger(expectedRevision) ||
+    expectedRevision < 0 ||
+    (imageAction !== 'keep' && imageAction !== 'replace' && imageAction !== 'remove') ||
+    (imageAction === 'replace') !== (input.imagePng !== null)
+  )
+    throw new RangeError('Edição inválida.');
+  return {
+    ...input,
+    subscriptionId: parseSubscriptionId(subscriptionId),
+    expectedRevision,
+    imageAction,
+  };
+}
+
+export function canEditSubscription(profile: SubscriptionProfile) {
+  return (
+    profile.origin.kind === 'manual' && profile.origin.sourceId === 'findesk-manual-subscription'
+  );
+}
+
+function subscriptionFact(snapshot: DemoSnapshot, input: CreateSubscription, id: string) {
+  const account = snapshot.facts.accounts.find((item) => item.id === input.accountId);
+  const card = snapshot.facts.cards.find((item) => item.id === input.paymentId);
+  if (
+    !account ||
+    input.nextExpectedOn < snapshot.asOf ||
+    (input.paymentKind === 'account'
+      ? input.paymentId !== account.id
+      : !card ||
+        card.accountId !== account.id ||
+        card.totalLimit.currency !== account.openingBalance.currency)
+  )
+    throw new RangeError('Conta, cartão ou data incompatíveis.');
+  return {
+    id,
+    periodicity: input.periodicity,
+    billingAmount: money(input.amountMinor, account.openingBalance.currency),
+    nextExpectedOn: civilDate(input.nextExpectedOn),
+  };
+}
+
+export function planSubscriptionEdit(
+  snapshot: DemoSnapshot,
+  catalogue: SubscriptionCatalogue,
+  value: EditSubscription,
+): SubscriptionCreated {
+  const input = parseEditSubscription(value);
+  const id = input.subscriptionId;
+  const profile = parseSubscriptionCatalogue(catalogue, snapshot).services.find(
+    (item) => item.id === id,
+  );
+  const current = snapshot.facts.subscriptions.find((item) => item.id === id);
+  const fact = subscriptionFact(snapshot, input, id);
+  if (
+    !profile ||
+    !canEditSubscription(profile) ||
+    (profile.revision ?? 0) !== input.expectedRevision ||
+    current?.billingAmount.currency !== fact.billingAmount.currency
+  )
+    throw new RangeError('Assinatura incompatível com a edição.');
+  const nextSnapshot = {
+    ...snapshot,
+    facts: {
+      ...snapshot.facts,
+      subscriptions: snapshot.facts.subscriptions.map((item) => (item.id === id ? fact : item)),
+    },
+  };
+  const hasImage = input.imageAction === 'keep' ? !!profile.image : input.imageAction === 'replace';
+  const updated: SubscriptionProfile = {
+    id,
+    name: input.name,
+    origin: profile.origin,
+    status: profile.status,
+    revision: input.expectedRevision + 1,
+    payment: { kind: input.paymentKind, id: input.paymentId },
+    ...(hasImage ? { image: 'local' } : {}),
+  };
+  const nextCatalogue = parseSubscriptionCatalogue(
+    {
+      ...catalogue,
+      services: catalogue.services.map((item) => (item.id === id ? updated : item)),
+    },
+    nextSnapshot,
+  );
+  return { subscriptionId: id, snapshot: nextSnapshot, catalogue: nextCatalogue };
+}
+
 export function planSubscription(
   snapshot: DemoSnapshot,
   catalogue: SubscriptionCatalogue,
@@ -75,33 +174,16 @@ export function planSubscription(
   const input = parseCreateSubscription(value);
   parseSubscriptionId(id);
   parseSubscriptionCatalogue(catalogue, snapshot);
-  const account = snapshot.facts.accounts.find((item) => item.id === input.accountId);
-  const card = snapshot.facts.cards.find((item) => item.id === input.paymentId);
   if (
-    !account ||
     catalogue.services.length >= 1000 ||
-    snapshot.facts.subscriptions.some((item) => item.id === id) ||
-    input.nextExpectedOn < snapshot.asOf ||
-    (input.paymentKind === 'account'
-      ? input.paymentId !== account.id
-      : !card ||
-        card.accountId !== account.id ||
-        card.totalLimit.currency !== account.openingBalance.currency)
+    snapshot.facts.subscriptions.some((item) => item.id === id)
   )
-    throw new RangeError('Conta, cartão ou data incompatíveis.');
+    throw new RangeError('Limite de assinaturas ou identificador inválido.');
   const nextSnapshot: DemoSnapshot = {
     ...snapshot,
     facts: {
       ...snapshot.facts,
-      subscriptions: [
-        ...snapshot.facts.subscriptions,
-        {
-          id,
-          periodicity: input.periodicity,
-          billingAmount: money(input.amountMinor, account.openingBalance.currency),
-          nextExpectedOn: civilDate(input.nextExpectedOn),
-        },
-      ],
+      subscriptions: [...snapshot.facts.subscriptions, subscriptionFact(snapshot, input, id)],
     },
   };
   const nextCatalogue = parseSubscriptionCatalogue(

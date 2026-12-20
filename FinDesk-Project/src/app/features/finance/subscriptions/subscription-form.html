@@ -1,9 +1,11 @@
-<form class="subscription-form" (ngSubmit)="save()" aria-label="Adicionar assinatura">
+<form class="subscription-form" (ngSubmit)="save()" [attr.aria-label]="title()">
   <header>
-    <h2>Adicionar assinatura</h2>
+    <h2>{{ title() }}</h2>
     <button
       type="button"
-      aria-label="Fechar cadastro de assinatura"
+      [attr.aria-label]="
+        editing() ? 'Fechar edição da assinatura' : 'Fechar cadastro de assinatura'
+      "
       [disabled]="busy()"
       (click)="cancel()"
     >
@@ -13,8 +15,8 @@
   <fieldset [disabled]="busy()">
     <div class="subscription-preview" aria-label="Prévia da assinatura">
       <div class="preview-image">
-        @if (image()) {
-          <img [src]="'data:image/png;base64,' + image()" alt="Prévia da imagem escolhida" />
+        @if (previewImage(); as source) {
+          <img [src]="source" alt="Prévia da imagem escolhida" />
         } @else {
           <span>{{ initials() }}</span>
         }
@@ -31,18 +33,23 @@
     </div>
     <div class="image-actions">
       <label class="image-picker"
-        >{{ image() ? 'Trocar imagem' : 'Escolher imagem'
+        >{{ hasImage() ? 'Trocar imagem' : 'Escolher imagem'
         }}<input
           type="file"
           accept="image/png,image/jpeg"
           (change)="chooseImage($event)"
           aria-label="Escolher imagem da assinatura"
       /></label>
-      @if (image()) {
+      @if (hasImage()) {
         <button type="button" (click)="removeImage()">Remover imagem</button>
       }
     </div>
     <small class="hint">PNG ou JPG · até 5 MB · imagem inteira, sem corte</small>
+    @if (hasImage() && previewImage() === null) {
+      <small class="hint"
+        >Imagem indisponível. A cópia será mantida se você não a trocar ou remover.</small
+      >
+    }
     @if (imageBusy()) {
       <p role="status">Preparando imagem…</p>
     }
@@ -58,7 +65,13 @@
         [ngModel]="name()"
         (ngModelChange)="name.set($event)"
     /></label>
-    <div class="frequency" role="group" aria-label="Periodicidade da nova assinatura">
+    <div
+      class="frequency"
+      role="group"
+      [attr.aria-label]="
+        editing() ? 'Periodicidade da assinatura' : 'Periodicidade da nova assinatura'
+      "
+    >
       <button
         type="button"
         [attr.aria-pressed]="periodicity() === 'monthly'"
@@ -100,12 +113,16 @@
         [ngModel]="accountId()"
         (ngModelChange)="chooseAccount($event)"
       >
-        @for (item of context.snapshot()!.facts.accounts; track item.id) {
+        @for (item of accounts(); track item.id) {
           <option [value]="item.id">{{ item.name }} · {{ item.openingBalance.currency }}</option>
         }
       </select></label
     >
-    <div class="frequency" role="group" aria-label="Pagamento da nova assinatura">
+    <div
+      class="frequency"
+      role="group"
+      [attr.aria-label]="editing() ? 'Pagamento da assinatura' : 'Pagamento da nova assinatura'"
+    >
       <button
         type="button"
         [attr.aria-pressed]="paymentKind() === 'account'"
@@ -130,14 +147,20 @@
         </select></label
       >
     }
-    <p class="hint">Cadastro sem cobranças registradas. A previsão não altera o saldo.</p>
+    <p class="hint">
+      {{
+        editing()
+          ? 'A edição atualiza a previsão e mantém as cobranças registradas.'
+          : 'Cadastro sem cobranças registradas. A previsão não altera o saldo.'
+      }}
+    </p>
     @if (error()) {
       <p role="alert">{{ error() }}</p>
     }
     <footer>
       <button type="button" (click)="cancel()">Cancelar</button
-      ><button type="submit" [disabled]="imageBusy()">
-        {{ busy() ? 'Salvando…' : 'Salvar assinatura' }}
+      ><button type="submit" [disabled]="imageBusy() || conflict()">
+        {{ busy() ? 'Salvando…' : editing() ? 'Salvar alterações' : 'Salvar assinatura' }}
       </button>
     </footer>
   </fieldset>

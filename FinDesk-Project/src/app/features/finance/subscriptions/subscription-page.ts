@@ -17,6 +17,7 @@ import { CardLayoutAction } from '../cards/card-layout-action';
 import { CARD_LAYOUT_AREA, CardLayoutState } from '../cards/card-layout.service';
 import { subscriptionCardId } from '../../../../../application/card-layout';
 import {
+  type SubscriptionRow,
   parseSubscriptionCatalogue,
   subscriptionRows,
   subscriptionSummary,
@@ -28,6 +29,7 @@ import type { SubscriptionCatalogue } from '../../../../../shared/subscriptions'
 import type { FinanceCardId } from '../../../../../shared/card-layout';
 import type { SubscriptionCreated } from '../../../../../shared/subscriptions';
 import { normalizeSubscriptionLayout } from '../../../../../application/card-layout';
+import { canEditSubscription } from '../../../../../application/subscription-creation';
 import { SubscriptionForm } from './subscription-form';
 import { SubscriptionPriceChartComponent } from './subscription-price-chart';
 
@@ -50,10 +52,16 @@ export class SubscriptionPage {
   readonly state = signal<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   readonly error = signal('');
   readonly catalogue = signal<SubscriptionCatalogue | null>(null);
-  readonly adding = signal(false);
+  readonly canEdit = canEditSubscription;
+  readonly editor = signal<SubscriptionRow | 'create' | null>(null);
+  readonly editing = computed(() => {
+    const row = this.editor();
+    return row === 'create' ? null : row;
+  });
+  readonly edited = signal(false);
   readonly images = signal<Record<string, string | null>>({});
-  private readonly requestedImages = new Set<string>();
-  readonly createdId = signal<string | null>(null);
+  private readonly requestedImages = new Map<string, number>();
+  readonly savedId = signal<string | null>(null);
   readonly returnQuery = signal<{
     account: string;
     period: ReturnType<FinanceContext['periodMode']>;
@@ -72,8 +80,8 @@ export class SubscriptionPage {
       .map((word) => Array.from(word)[0] ?? '')
       .join('')
       .toLocaleUpperCase('pt-BR');
-  readonly createdVisible = computed(() =>
-    this.visible().some((row) => row.profile.id === this.createdId()),
+  readonly savedVisible = computed(() =>
+    this.visible().some((row) => row.profile.id === this.savedId()),
   );
   readonly status = signal<readonly ('active' | 'inactive')[]>(['active']);
   readonly allStatuses = ['active', 'inactive'] as const;
@@ -178,22 +186,12 @@ export class SubscriptionPage {
       const services = this.catalogue()?.services ?? [];
       untracked(() => {
         for (const service of services) {
-          if (!service.image || this.requestedImages.has(service.id)) continue;
-          this.requestedImages.add(service.id);
-          void window
-            .finDesk!.storage.getSubscriptionImage(service.id)
-            .then((result) => {
-              if (this.destroy.destroyed) return;
-              this.images.update((images) => ({
-                ...images,
-                [service.id]:
-                  result.ok && result.value ? 'data:image/png;base64,' + result.value : null,
-              }));
-            })
-            .catch(() => {
-              if (!this.destroy.destroyed)
-                this.images.update((images) => ({ ...images, [service.id]: null }));
-            });
+          const revision = service.revision ?? 0;
+          if (this.requestedImages.get(service.id) === revision) continue;
+          this.requestedImages.set(service.id, revision);
+          if (service.image) void this.loadImage(service.id, revision);
+          else if (this.images()[service.id])
+            this.images.update((images) => ({ ...images, [service.id]: null }));
         }
       });
     });
@@ -209,11 +207,28 @@ export class SubscriptionPage {
         untracked(() => this.selected.set(selected.filter((id) => ids.includes(id))));
     });
   }
-  async load() {
+  private async loadImage(id: string, revision: number) {
+    let source: string | null = null;
+    try {
+      const result = await window.finDesk!.storage.getSubscriptionImage(id);
+      if (result.ok && result.value) source = 'data:image/png;base64,' + result.value;
+    } catch {
+      // A falha de leitura não remove a imagem salva.
+    }
+    if (!this.destroy.destroyed && this.requestedImages.get(id) === revision)
+      this.images.update((images) => ({ ...images, [id]: source }));
+  }
+  async load(refresh = false) {
     if (this.state() === 'loading') return;
     this.state.set('loading');
     this.error.set('');
     try {
+      if (refresh) {
+        const demo = await window.finDesk!.storage.getDemo();
+        if (this.destroy.destroyed) return;
+        if (!demo.ok) throw new Error(demo.error.message);
+        this.context.snapshot.set(demo.value);
+      }
       const result = await window.finDesk!.storage.getSubscriptionCatalogue();
       if (this.destroy.destroyed) return;
       if (!result.ok) throw new Error(result.error.message);
@@ -235,44 +250,60 @@ export class SubscriptionPage {
   toggle(id: FinanceCardId) {
     this.board()?.toggleFocus(id);
   }
-  openForm() {
+  openForm(row?: SubscriptionRow) {
+    if (this.editor() || (row && !this.canEdit(row.profile))) return;
     this.closeFilters();
     const focused = this.layout.focused();
-    if (focused) this.board()?.toggleFocus(focused);
-    this.adding.set(true);
+    if (focused && !row) this.board()?.toggleFocus(focused);
+    this.editor.set(row ?? 'create');
   }
-  closeForm() {
-    this.adding.set(false);
+  async closeForm(refresh = false) {
+    const id = this.editing()?.profile.id;
+    this.editor.set(null);
+    if (refresh) await this.load(true);
     requestAnimationFrame(() => {
-      if (!this.destroy.destroyed)
-        document
-          .querySelector<HTMLButtonElement>('fd-subscription-page .add-subscription')
-          ?.focus({ preventScroll: true });
+      if (this.destroy.destroyed || this.editor()) return;
+      const page = document.querySelector('fd-subscription-page');
+      const button =
+        id &&
+        page?.querySelector<HTMLButtonElement>(`[data-subscription-id="${id}"] .service-edit`);
+      if (button) {
+        button.focus();
+        return;
+      }
+      const view = page?.querySelector<HTMLButtonElement>('.view-subscription');
+      if (id && view) view.focus();
+      else
+        page?.querySelector<HTMLButtonElement>('.add-subscription')?.focus({ preventScroll: true });
     });
   }
-  created(result: SubscriptionCreated) {
+  saved(result: SubscriptionCreated) {
+    this.edited.set(!!this.editing());
     this.context.snapshot.set(result.snapshot);
     this.catalogue.set(parseSubscriptionCatalogue(result.catalogue, result.snapshot));
-    const ids = result.catalogue.services.map((item) => subscriptionCardId(item.id));
-    this.layout.subscriptionIds.set(ids);
-    this.layout.layout.set(normalizeSubscriptionLayout(this.layout.layout(), ids));
-    this.createdId.set(result.subscriptionId);
-    this.closeForm();
+    if (!this.edited()) {
+      const ids = result.catalogue.services.map((item) => subscriptionCardId(item.id));
+      this.layout.subscriptionIds.set(ids);
+      this.layout.layout.set(normalizeSubscriptionLayout(this.layout.layout(), ids));
+    }
+    this.savedId.set(result.subscriptionId);
+    void this.closeForm();
   }
-  viewCreated() {
-    const id = this.createdId(),
+  viewSaved() {
+    const id = this.savedId(),
       row = this.catalogue()?.services.find((item) => item.id === id);
     if (!row) return;
-    this.returnQuery.set({
-      account: this.context.accountId(),
-      period: this.context.periodMode(),
-      month: this.context.month(),
-      currency: this.context.currencyMode(),
-      status: this.status(),
-      frequency: this.frequency(),
-      payment: this.payment(),
-      selected: [...this.selected()],
-    });
+    if (!this.returnQuery())
+      this.returnQuery.set({
+        account: this.context.accountId(),
+        period: this.context.periodMode(),
+        month: this.context.month(),
+        currency: this.context.currencyMode(),
+        status: this.status(),
+        frequency: this.frequency(),
+        payment: this.payment(),
+        selected: [...this.selected()],
+      });
     const card = this.context.snapshot()!.facts.cards.find((item) => item.id === row.payment.id);
     this.context.selectAccount(row.payment.kind === 'card' ? card!.accountId : row.payment.id);
     this.status.set(this.allStatuses);

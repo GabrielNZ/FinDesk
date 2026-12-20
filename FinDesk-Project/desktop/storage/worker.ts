@@ -17,6 +17,9 @@ try {
       id = request.id;
       let value: unknown;
       switch (request.operation) {
+        case 'edit-subscription':
+          value = store.editSubscription(request.payload);
+          break;
         case 'create-subscription':
           value = store.createSubscription(request.payload);
           break;

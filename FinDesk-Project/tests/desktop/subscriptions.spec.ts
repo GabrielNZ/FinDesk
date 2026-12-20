@@ -74,6 +74,164 @@ async function selectSubscriptionFilter(page: Page, name: string, choice: string
   await expect(panel).toBeHidden();
 }
 
+async function addEditable(page: Page) {
+  const parent = page.locator('fd-subscription-page');
+  await expect(parent.locator('.subscription-content')).toHaveCount(3);
+  await expect(parent.locator('.service-edit')).toHaveCount(0);
+  await parent.getByRole('button', { name: 'Adicionar assinatura' }).click();
+  const form = parent.locator('fd-subscription-form');
+  await form.locator('[name="name"]').fill('Meu Plano');
+  await form.locator('[name="amount"]').fill('29,90');
+  await form.locator('[name="nextOn"]').fill('2026-11-01');
+  await form.getByLabel('Escolher imagem da assinatura').setInputFiles({
+    name: 'inicial.png',
+    mimeType: 'image/png',
+    buffer: subscriptionImage(120, 80),
+  });
+  await expect(form.locator('.preview-image img')).toBeVisible();
+  await form.getByRole('button', { name: 'Salvar assinatura' }).click();
+  const pencil = parent.getByRole('button', { name: 'Editar assinatura Meu Plano' });
+  await expect(pencil).toBeVisible();
+  return { parent, form, pencil };
+}
+
+test('F11d: lápis, teclado, prévia, atualização de imagem e retorno ao filtro sem alterar layout', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-subscriptions-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const opened = await launch(profile);
+    app = opened.app;
+    const page = opened.page;
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const { parent, form, pencil } = await addEditable(page);
+    const layout = await page.evaluate(() => window.finDesk!.storage.getSubscriptionCardsLayout());
+    await selectSubscriptionFilter(page, 'Periodicidade das assinaturas', 'Mensais');
+    await parent.getByRole('button', { name: 'Selecionar Netflix' }).click();
+    await parent.getByRole('button', { name: 'Selecionar Meu Plano' }).click();
+    const selected = parent.locator('.selected-service strong');
+    const logo = parent
+      .locator('.selected-service')
+      .filter({ hasText: 'Meu Plano' })
+      .locator('img');
+    await expect(logo).toBeVisible();
+    const source = await logo.getAttribute('src');
+    await parent
+      .locator('.subscription-content')
+      .filter({ has: page.getByRole('button', { name: 'Editar assinatura Meu Plano' }) })
+      .screenshot({ path: 'test-results/f11d-card.png' });
+    await pencil.press('Enter');
+    const name = form.locator('[name="name"]');
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('Meu Plano');
+    await expect(form.locator('[name="amount"]')).toHaveValue('29,90');
+    await expect(form.locator('[name="nextOn"]')).toHaveValue('2026-11-01');
+    await expect(form.locator('[name="accountId"] option')).toHaveCount(2);
+    await expect(form.locator('.preview-image img')).toHaveAttribute('src', source!);
+    await form.getByText('Remover imagem').click();
+    await expect(form.locator('.preview-image')).toHaveText('MP');
+    await name.fill('Descartar');
+    await page.keyboard.press('Escape');
+    await expect(pencil).toBeFocused();
+    await expect(logo).toHaveAttribute('src', source!);
+    await expect(selected).toHaveText(['Netflix', 'Meu Plano']);
+    await parent.getByRole('button', { name: 'Expandir Meu Plano' }).click();
+    await expect(parent.locator('.price-point.expected')).toHaveCount(1);
+    await pencil.click();
+    await form.getByLabel('Escolher imagem da assinatura').setInputFiles({
+      name: 'troca.png',
+      mimeType: 'image/png',
+      buffer: subscriptionImage(80, 120),
+    });
+    await expect(form.locator('.preview-image img')).not.toHaveAttribute('src', source!);
+    const replacement = await form.locator('.preview-image img').getAttribute('src');
+    await expect(logo).toHaveAttribute('src', source!);
+    await form.getByRole('button', { name: 'Cartão', exact: true }).click();
+    await parent.locator('.subscription-body').screenshot({ path: 'test-results/f11d-ampla.png' });
+    const save = form.getByRole('button', { name: 'Salvar alterações' });
+    await save.click();
+    await expect(logo).toHaveAttribute('src', replacement!);
+    await expect(parent.locator('.service-visual img:visible').last()).toHaveAttribute(
+      'src',
+      replacement!,
+    );
+    await expect(selected).toHaveText(['Netflix', 'Meu Plano']);
+    await pencil.click();
+    await expect(form.locator('[name="cardId"]')).toHaveValue('card-demo');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(950, 1000));
+    await name.fill('Plano anual');
+    await form.getByRole('button', { name: 'Anual', exact: true }).click();
+    await form.locator('[name="amount"]').fill('240,00');
+    await form.locator('[name="nextOn"]').fill('2027-01-02');
+    await form.locator('[name="accountId"]').selectOption('demo-b');
+    await form.getByText('Remover imagem').click();
+    await expect(form.locator('.subscription-preview')).toContainText('R$ 20,00');
+    await form.evaluate((node) => node.scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: 'test-results/f11d-estreita.png' });
+    await save.click();
+    await expect(selected).toHaveText(['Netflix']);
+    await expect(parent.getByRole('button', { name: 'Ver assinatura', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(selected).toHaveText(['Plano anual']);
+    await expect(parent.locator('.service-initials')).toHaveText('PA');
+    await expect(parent.locator('.equivalent-total')).toContainText('R$ 20,00');
+    await expect(parent.locator('.charges-total')).toContainText('—');
+    await expect(parent.locator('.next-renewal')).toContainText('R$ 240,00');
+    await parent.getByRole('button', { name: 'Voltar à consulta anterior' }).click();
+    await expect(selected).toHaveText(['Netflix']);
+    await expect(parent.locator('.subscription-content')).toHaveCount(2);
+    expect(await page.evaluate(() => window.finDesk!.storage.getSubscriptionCardsLayout())).toEqual(
+      layout,
+    );
+    expect(errors).toEqual([]);
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
+test('F11d: formulário desatualizado mantém o rascunho e reabre com a versão atual', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'findesk-subscriptions-ui-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const opened = await launch(profile);
+    app = opened.app;
+    const page = opened.page;
+    const { parent, form, pencil } = await addEditable(page);
+    await pencil.click();
+    await form.locator('[name="name"]').fill('Rascunho');
+    const concurrent = await page.evaluate(async () => {
+      const storage = window.finDesk!.storage;
+      const catalogue = await storage.getSubscriptionCatalogue();
+      if (!catalogue.ok) throw Error('Sem catálogo');
+      return storage.editSubscription({
+        requestId: crypto.randomUUID(),
+        subscriptionId: catalogue.value.services.at(-1)!.id,
+        expectedRevision: 0,
+        amountMinor: 999,
+        name: 'Plano atual',
+        accountId: 'demo-a',
+        paymentKind: 'account',
+        paymentId: 'demo-a',
+        periodicity: 'monthly',
+        nextExpectedOn: '2026-11-01',
+        imageAction: 'keep',
+        imagePng: null,
+      });
+    });
+    expect(concurrent.ok).toBe(true);
+    await form.getByRole('button', { name: 'Salvar alterações' }).click();
+    await expect(form.getByRole('alert')).toContainText('A assinatura mudou');
+    await expect(form.locator('[name="name"]')).toHaveValue('Rascunho');
+    await form.getByRole('button', { name: 'Cancelar' }).click();
+    await parent.getByRole('button', { name: 'Editar assinatura Plano atual' }).click();
+    await expect(form.locator('[name="amount"]')).toHaveValue('9,99');
+  } finally {
+    await app?.close();
+    await clean(profile);
+  }
+});
+
 test('F11c revisão: select vertical, todos marcados, padrão e restauração', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'findesk-subscriptions-ui-'));
   let app: ElectronApplication | undefined;

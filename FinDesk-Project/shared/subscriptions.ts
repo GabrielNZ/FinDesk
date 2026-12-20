@@ -8,6 +8,7 @@ export interface SubscriptionProfile {
   readonly payment: { readonly kind: 'account' | 'card'; readonly id: string };
   readonly origin: Origin;
   readonly image?: 'local';
+  readonly revision?: number;
 }
 export interface SubscriptionCatalogue {
   readonly version: 1;
@@ -24,6 +25,11 @@ export interface CreateSubscription {
   readonly amountMinor: number;
   readonly nextExpectedOn: string;
   readonly imagePng: string | null;
+}
+export interface EditSubscription extends CreateSubscription {
+  readonly subscriptionId: string;
+  readonly expectedRevision: number;
+  readonly imageAction: 'keep' | 'replace' | 'remove';
 }
 export interface SubscriptionCreated {
   readonly subscriptionId: string;

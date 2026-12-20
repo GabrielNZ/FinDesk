@@ -170,6 +170,13 @@ export const DEMO_MIGRATIONS: readonly Migration[] = [
     sql: `CREATE TABLE subscription_requests (request_id TEXT PRIMARY KEY, subscription_id TEXT NOT NULL UNIQUE, payload_hash TEXT NOT NULL) STRICT;
       CREATE TABLE subscription_images (subscription_id TEXT PRIMARY KEY, png BLOB NOT NULL CHECK (length(png) <= 1200000)) STRICT;`,
   },
+  {
+    version: 14,
+    sql: `CREATE TABLE subscription_edits (
+      request_id TEXT PRIMARY KEY, subscription_id TEXT NOT NULL, payload_hash TEXT NOT NULL,
+      revision INTEGER NOT NULL CHECK (revision > 0), UNIQUE(subscription_id, revision)
+    ) STRICT;`,
+  },
 ];
 export const PREFERENCE_MIGRATIONS: readonly Migration[] = [
   {

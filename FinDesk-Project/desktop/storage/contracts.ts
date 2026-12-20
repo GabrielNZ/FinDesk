@@ -1,6 +1,7 @@
 import { civilDate } from '../../domain/civil-date';
 import {
   parseCreateSubscription,
+  parseEditSubscription,
   parseSubscriptionId,
 } from '../../application/subscription-creation';
 import { validateFacts } from '../../domain/finance';
@@ -34,6 +35,8 @@ import type {
 } from '../../shared/storage-api';
 
 const messages: Record<StorageErrorCode, string> = {
+  'subscription-conflict':
+    'A assinatura mudou. Cancele e abra a edição novamente para conferir os dados atuais.',
   'series-conflict':
     'A recorrência ou um pagamento mudou. Cancele e reabra para conferir os dados atuais.',
   'payment-conflict':
@@ -225,6 +228,7 @@ export function validateSnapshot(value: unknown): DemoSnapshot {
 }
 
 export type StorageOperation =
+  | 'edit-subscription'
   | 'create-subscription'
   | 'read-subscription-image'
   | 'read-subscription-catalogue'
@@ -471,6 +475,7 @@ export function validateRequest(value: unknown): WorkerRequest {
       'read-invoice-cards-layout',
       'read-commitment-cards-layout',
       'read-subscription-catalogue',
+      'edit-subscription',
       'create-subscription',
       'read-subscription-image',
       'read-subscription-cards-layout',
@@ -536,6 +541,7 @@ export function validateRequest(value: unknown): WorkerRequest {
   else if (data['operation'] === 'classify-movement') parseClassificationRequest(data['payload']);
   else if (data['operation'] === 'classify-merchant') parseMerchantRequest(data['payload']);
   else if (data['operation'] === 'save-preferences') parsePreferences(data['payload']);
+  else if (data['operation'] === 'edit-subscription') parseEditSubscription(data['payload']);
   else if (data['operation'] === 'create-subscription') parseCreateSubscription(data['payload']);
   else if (data['operation'] === 'read-subscription-image') parseSubscriptionId(data['payload']);
   else if (data['operation'] === 'save-card-layout') parseLayoutRequest(data['payload']);

@@ -130,7 +130,7 @@ test('F11c: migração 12→13 não reescreve dados e worker cria/lê imagem com
   const db = new DatabaseSync(join(root, 'demo.sqlite'));
   const bytes = db.prepare('SELECT payload FROM subscription_catalogue').get().payload;
   db.exec(
-    'DROP TABLE subscription_images; DROP TABLE subscription_requests; PRAGMA user_version=12',
+    'DROP TABLE subscription_edits; DROP TABLE subscription_images; DROP TABLE subscription_requests; PRAGMA user_version=12',
   );
   db.close();
   const client = new StorageClient(root);
@@ -162,6 +162,153 @@ test('F11c: migração 12→13 não reescreve dados e worker cria/lê imagem com
     await client.close();
   }
 });
+
+function editSubscription(created, patch = {}) {
+  const profile = created.catalogue.services.find((item) => item.id === created.subscriptionId);
+  return newSubscription({
+    subscriptionId: created.subscriptionId,
+    expectedRevision: profile.revision ?? 0,
+    imageAction: 'keep',
+    imagePng: null,
+    name: 'Plano anual',
+    amountMinor: 24000,
+    periodicity: 'annual',
+    nextExpectedOn: '2027-01-02',
+    accountId: 'demo-b',
+    paymentId: 'demo-b',
+    ...patch,
+  });
+}
+test('F11d: altera o mesmo serviço e mantém imagem, origem, demais fatos e recibo de cadastro', async (t) => {
+  const root = await temporary(t);
+  const store = new DemoStore(root);
+  try {
+    const input = newSubscription(),
+      created = store.createSubscription(input);
+    const request = editSubscription(created);
+    const result = store.editSubscription(request);
+    assert.equal(result.subscriptionId, created.subscriptionId);
+    assert.deepEqual(store.readSubscriptionCatalogue().services.at(-1), {
+      ...created.catalogue.services.at(-1),
+      name: 'Plano anual',
+      revision: 1,
+      payment: { kind: 'account', id: 'demo-b' },
+    });
+    const expected = structuredClone(created.snapshot);
+    Object.assign(expected.facts.subscriptions.at(-1), {
+      periodicity: 'annual',
+      billingAmount: { currency: 'BRL', minorUnits: 24000 },
+      nextExpectedOn: '2027-01-02',
+    });
+    assert.deepEqual(store.readDemo(), expected);
+    assert.equal(store.readSubscriptionImage(result.subscriptionId), input.imagePng);
+    assert.deepEqual(store.editSubscription(request), result);
+    assert.deepEqual(store.createSubscription(input), result);
+  } finally {
+    store.close();
+  }
+});
+test('F11d: migra o cadastro 13, troca e remove imagem, rejeita edição antiga e restaura a demo', async (t) => {
+  const root = await temporary(t);
+  let store = new DemoStore(root);
+  const input = newSubscription(),
+    created = store.createSubscription(input),
+    id = created.subscriptionId;
+  const prefs = store.readPreferences(),
+    saved = layout(store);
+  store.saveSubscriptionCardsLayout(saved);
+  store.close();
+  const db = new DatabaseSync(join(root, 'demo.sqlite'));
+  try {
+    db.exec('DROP TABLE subscription_edits; PRAGMA user_version=13');
+    store = new DemoStore(root);
+    assert.deepEqual(store.readSubscriptionCatalogue(), created.catalogue);
+    const change = editSubscription(created, {
+      imageAction: 'replace',
+      imagePng: subscriptionImage(5, 4).toString('base64'),
+      accountId: 'demo-a',
+      paymentKind: 'card',
+      paymentId: 'card-demo',
+    });
+    const changed = store.editSubscription(change);
+    assert.deepEqual(changed.catalogue.services.at(-1).payment, { kind: 'card', id: 'card-demo' });
+    store.close();
+    store = new DemoStore(root);
+    assert.equal(store.readSubscriptionImage(id), change.imagePng);
+    const revert = editSubscription(changed, {
+      ...input,
+      requestId: randomUUID(),
+      imageAction: 'replace',
+    });
+    const reverted = store.editSubscription(revert);
+    assert.throws(() => store.editSubscription(editSubscription(created)), {
+      code: 'subscription-conflict',
+    });
+    assert.throws(() => store.editSubscription({ ...change, name: 'Outro' }), {
+      code: 'invalid-request',
+    });
+    assert.deepEqual(store.editSubscription(change), reverted);
+    assert.equal(store.readSubscriptionImage(id), input.imagePng);
+    const remove = editSubscription(reverted, { imageAction: 'remove' });
+    db.exec(
+      "CREATE TRIGGER fail_edit BEFORE INSERT ON subscription_edits BEGIN SELECT RAISE(ABORT,'teste'); END",
+    );
+    assert.throws(() => store.editSubscription(remove));
+    assert.deepEqual(store.readDemo(), reverted.snapshot);
+    assert.deepEqual(store.readSubscriptionCatalogue(), reverted.catalogue);
+    assert.equal(store.readSubscriptionImage(id), input.imagePng);
+    db.exec('DROP TRIGGER fail_edit');
+    store.editSubscription(remove);
+    assert.equal(store.readSubscriptionImage(id), null);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM subscription_images').get().n, 0);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM subscription_edits').get().n, 3);
+    store.restoreDemo();
+    assert.equal(db.prepare('SELECT count(*) AS n FROM subscription_edits').get().n, 0);
+    assert.deepEqual(store.readPreferences(), prefs);
+    assert.deepEqual(store.readSubscriptionCardsLayout(), saved);
+    assert.throws(() => store.editSubscription(remove));
+  } finally {
+    store.close();
+    db.close();
+  }
+});
+
+test('F11d: worker restringe edição a manuais, moeda, cartão, data e imagem válidos', async (t) => {
+  const root = await temporary(t),
+    client = new StorageClient(root);
+  try {
+    const created = (await client.createSubscription(newSubscription())).value;
+    const request = editSubscription(created);
+    for (const patch of [
+      { subscriptionId: 'sub-conta' },
+      { subscriptionId: 'ausente' },
+      { accountId: 'demo-u', paymentId: 'demo-u' },
+      { paymentKind: 'card', paymentId: 'card-demo' },
+      { amountMinor: 0 },
+      { amountMinor: 1.5 },
+      { nextExpectedOn: '2026-10-28' },
+      { expectedRevision: -1 },
+      { imageAction: 'replace' },
+      { imageAction: 'remove', imagePng: subscriptionImage().toString('base64') },
+      { imageAction: 'replace', imagePng: 'iVBORw0KGgoAAAAA' },
+      { path: 'local' },
+      { status: 'inactive' },
+    ]) {
+      const result = await client.editSubscription({ ...request, ...patch });
+      assert.equal(result.ok, false, JSON.stringify(patch));
+    }
+    assert.deepEqual((await client.getDemo()).value, created.snapshot);
+    assert.deepEqual((await client.getSubscriptionCatalogue()).value, created.catalogue);
+    assert.equal((await client.editSubscription(request)).ok, true);
+    assert.equal(
+      (await client.editSubscription(editSubscription(created))).error.code,
+      'subscription-conflict',
+    );
+  } finally {
+    await client.close();
+  }
+});
+
 test('F11a: migração 11→12 acrescenta apenas catálogo, preservando fatos/preferências e reabertura', async (t) => {
   const root = await temporary(t);
   let store = new DemoStore(root);
@@ -171,12 +318,12 @@ test('F11a: migração 11→12 acrescenta apenas catálogo, preservando fatos/pr
   const db = new DatabaseSync(join(root, 'demo.sqlite'));
   const bytes = db.prepare('SELECT payload FROM demo_state').get().payload;
   db.exec(
-    'DROP TABLE subscription_images; DROP TABLE subscription_requests; DROP TABLE subscription_catalogue; PRAGMA user_version=11',
+    'DROP TABLE subscription_edits; DROP TABLE subscription_images; DROP TABLE subscription_requests; DROP TABLE subscription_catalogue; PRAGMA user_version=11',
   );
   db.close();
   store = new DemoStore(root);
   try {
-    assert.equal(store.info().schemaVersion, 13);
+    assert.equal(store.info().schemaVersion, 14);
     assert.equal(store.readSubscriptionCatalogue().services.length, 3);
     assert.deepEqual(store.readDemo(), before);
     assert.deepEqual(store.readPreferences(), preferences);
@@ -252,7 +399,7 @@ test('F11a: falha na migração não avança schema nem conserva catálogo parci
   const db = new DatabaseSync(join(root, 'demo.sqlite'));
   try {
     db.exec(
-      'DROP TABLE subscription_images; DROP TABLE subscription_requests; DROP TABLE subscription_catalogue; PRAGMA user_version=11',
+      'DROP TABLE subscription_edits; DROP TABLE subscription_images; DROP TABLE subscription_requests; DROP TABLE subscription_catalogue; PRAGMA user_version=11',
     );
     snapshot.facts.subscriptions[0].billingAmount.currency = 'EUR';
     db.prepare('UPDATE demo_state SET payload=?').run(JSON.stringify(snapshot));

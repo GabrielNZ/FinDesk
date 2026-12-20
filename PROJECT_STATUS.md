@@ -1,8 +1,17 @@
 # Estado do FinDesk
 
-Atualizado em **17/12/2026** (America/Sao_Paulo).
+Atualizado em **20/12/2026** (America/Sao_Paulo).
 
 ## Situação atual
+
+- **F11d — Edição de assinatura manual, ajuste visual de 20/12/2026.** Lápis e expansão alinhados na mesma linha com ícones centralizados em botões de 30 × 30 px. Em cards manuais de até 330 px, o cabeçalho ocupa a largura disponível acima da imagem e do valor. Nomes extensos usam reticências com título completo ao passar o mouse. A conferência visual revelou sobreposição da situação com o título, corrigida ao manter a situação fora do cabeçalho. Build web, dois fluxos Electron de edição e expansão e conferência da prévia temporária passaram. Sem alteração financeira ou de persistência.
+
+- **F11d — Edição de assinatura manual pronta para revisão em 19/12/2026.** D211/D212 e [critérios de aceitação](docs/financas/EDICAO_ASSINATURAS.md) registrados antes da implementação. Lápis no card compacto e expandido dos serviços manuais do FinDesk. Painel preenchido com prévia, alteração de conta/cartão na mesma moeda e imagem mantida, trocada ou removida ao salvar. Histórico, saldo, filtros, seleção visível e layout preservados. Ver assinatura e retorno à consulta se a edição ocultar o serviço. Migração demo 14 com recibos de edição e revisão por serviço, preferências 3, agregado e seed preservados. Nenhuma geração de cobranças ou mudança no fornecedor.
+- **Validação da F11d.** Passaram tipos e templates, lint, formatação, builds desktop/domínio/web e 337 testes Node. Os testes novos cobrem migração 13→14, origem, moeda, data, cartão, imagem, repetição, conflito mesmo após reversão, falha transacional, reabertura e restauração. Passaram 12 fluxos distintos no Electron entre as rodadas, sendo dez de Assinaturas e dois de armazenamento. Na última rodada conjunta, 11 passaram de imediato e a captura do card compacto atingiu o limite de tempo. Corrigido o seletor de teste e repetido com sucesso o fluxo afetado, incluindo foco em Ver assinatura, Enter e retorno. Capturas do card compacto, edição expandida e janela estreita inspecionadas. Testes apenas em perfis temporários.
+- **Aprovação e continuidade.** Gabriel aprovou a F11d em 20/12/2026, incluindo o ajuste visual, e autorizou o commit e o push pela política vigente. Próxima proposta, **F11e — Pausa e retomada do acompanhamento de assinaturas manuais**, ainda sem levantamento ou implementação. Vínculo de cobranças, encerramento e inativação automática permanecem separados.
+- **F11c — Cadastro manual e filtros de assinaturas.** Entrega anterior aprovada e enviada em `71223e8`. Em 19/12, `git ls-remote` confirmou o mesmo commit em `master` no GitHub e no projeto local. Árvore limpa antes do levantamento. Mantida a política de push para https://github.com/GabrielNZ/FinDesk.git após cada entrega aprovada.
+
+### Sincronização da F11c
 
 - **F11c — Cadastro manual e filtros de assinaturas.** Em 17/12/2026, Gabriel autorizou registrar o trabalho local e sincronizar com o GitHub. A base local e origin/master coincidiam em `69ff5d0`. Compilações de desktop e domínio e os 25 testes de aplicação e persistência de assinaturas passaram. Mantida a política de push após cada entrega aprovada. Nenhuma nova funcionalidade autorizada nesta rodada.
 

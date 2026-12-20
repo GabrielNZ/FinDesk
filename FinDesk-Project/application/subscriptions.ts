@@ -41,10 +41,17 @@ export function parseSubscriptionCatalogue(
   const seen = new Set<string>();
   const services = data['services'].map((input) => {
     const hasImage = input !== null && typeof input === 'object' && 'image' in input;
+    const hasRevision = input !== null && typeof input === 'object' && 'revision' in input;
     const profile = object(
       input,
-      hasImage ? 'id,image,name,origin,payment,status' : 'id,name,origin,payment,status',
+      `id,${hasImage ? 'image,' : ''}name,origin,payment,${hasRevision ? 'revision,' : ''}status`,
     );
+    const revision = profile['revision'];
+    if (
+      hasRevision &&
+      (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1)
+    )
+      throw new Error('Revisão inválida.');
     if (hasImage && profile['image'] !== 'local') throw new Error('Imagem inválida.');
     const id = text(profile['id']);
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(id) || seen.has(id))
@@ -81,6 +88,7 @@ export function parseSubscriptionCatalogue(
         sourceId: text(origin['sourceId']),
         externalId: origin['externalId'] === null ? null : text(origin['externalId']),
       },
+      ...(hasRevision ? { revision: revision as number } : {}),
       ...(hasImage ? { image: 'local' as const } : {}),
     };
   });

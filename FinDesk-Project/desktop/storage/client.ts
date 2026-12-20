@@ -93,6 +93,11 @@ export class StorageClient {
   > {
     return this.request('read-subscription-catalogue');
   }
+  editSubscription(
+    value: import('../../shared/subscriptions').EditSubscription,
+  ): Promise<StorageResult<import('../../shared/subscriptions').SubscriptionCreated>> {
+    return this.request('edit-subscription', value);
+  }
   createSubscription(
     value: import('../../shared/subscriptions').CreateSubscription,
   ): Promise<StorageResult<import('../../shared/subscriptions').SubscriptionCreated>> {

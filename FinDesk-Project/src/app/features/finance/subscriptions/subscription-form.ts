@@ -5,13 +5,19 @@ import {
   computed,
   inject,
   output,
+  input,
+  type OnInit,
   DestroyRef,
   afterNextRender,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FinanceContext } from '../finance-context.service';
 import { parseExpenseAmount } from '../../../../../application/expenses';
-import { parseCreateSubscription } from '../../../../../application/subscription-creation';
+import type { SubscriptionRow } from '../../../../../application/subscriptions';
+import {
+  parseCreateSubscription,
+  parseEditSubscription,
+} from '../../../../../application/subscription-creation';
 import { money, divideForDisplay } from '../../../../../domain/money';
 import { formatMoney, formatCivilDate } from '../../../../../application/finance-context';
 import { civilDate } from '../../../../../domain/civil-date';
@@ -25,11 +31,21 @@ import type { SubscriptionCreated } from '../../../../../shared/subscriptions';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(keydown.escape)': 'cancel($event)' },
 })
-export class SubscriptionForm {
+export class SubscriptionForm implements OnInit {
   readonly context = inject(FinanceContext);
   private readonly destroy = inject(DestroyRef);
-  readonly closed = output<void>();
-  readonly created = output<SubscriptionCreated>();
+  readonly editing = input<SubscriptionRow | null>(null);
+  readonly savedImage = input<string | null | undefined>();
+  readonly title = computed(() => (this.editing() ? 'Editar assinatura' : 'Adicionar assinatura'));
+  readonly closed = output<boolean>();
+  readonly saved = output<SubscriptionCreated>();
+  readonly conflict = signal(false);
+  readonly accounts = computed(() => {
+    const currency = this.editing()?.fact.billingAmount.currency;
+    return this.context
+      .snapshot()!
+      .facts.accounts.filter((item) => !currency || item.openingBalance.currency === currency);
+  });
   readonly name = signal('');
   readonly amount = signal('');
   readonly periodicity = signal<'monthly' | 'annual'>('monthly');
@@ -40,6 +56,15 @@ export class SubscriptionForm {
   readonly paymentKind = signal<'account' | 'card'>('account');
   readonly cardId = signal('');
   readonly image = signal<string | null>(null);
+  readonly imageRemoved = signal(false);
+  readonly previewImage = computed(() => {
+    const png = this.image();
+    if (png) return 'data:image/png;base64,' + png;
+    return this.imageRemoved() ? null : this.savedImage();
+  });
+  readonly hasImage = computed(
+    () => !!this.image() || (!!this.editing()?.profile.image && !this.imageRemoved()),
+  );
   readonly imageBusy = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -85,11 +110,23 @@ export class SubscriptionForm {
     }
   };
   constructor() {
-    afterNextRender(() =>
-      document
-        .querySelector<HTMLInputElement>('fd-subscription-form input[name="name"]')
-        ?.focus({ preventScroll: true }),
-    );
+    afterNextRender(() => {
+      const form = document.querySelector('fd-subscription-form');
+      form?.querySelector<HTMLInputElement>('input[name="name"]')?.focus({ preventScroll: true });
+      if (this.editing()) form?.scrollIntoView({ block: 'start' });
+    });
+  }
+  ngOnInit() {
+    const row = this.editing();
+    if (!row) return;
+    const units = String(row.fact.billingAmount.minorUnits).padStart(3, '0');
+    this.name.set(row.profile.name);
+    this.amount.set(units.slice(0, -2) + ',' + units.slice(-2));
+    this.periodicity.set(row.fact.periodicity);
+    this.nextOn.set(row.fact.nextExpectedOn);
+    this.accountId.set(row.account.id);
+    this.paymentKind.set(row.profile.payment.kind);
+    this.cardId.set(row.card?.id ?? '');
   }
   chooseAccount(id: string) {
     this.accountId.set(id);
@@ -99,6 +136,7 @@ export class SubscriptionForm {
   removeImage() {
     this.imageRevision++;
     this.image.set(null);
+    this.imageRemoved.set(true);
     this.imageBusy.set(false);
     this.imageError.set('');
   }
@@ -144,10 +182,10 @@ export class SubscriptionForm {
   cancel(event?: Event) {
     event?.preventDefault();
     event?.stopPropagation();
-    if (!this.busy()) this.closed.emit();
+    if (!this.busy()) this.closed.emit(this.conflict());
   }
   async save() {
-    if (this.busy() || this.imageBusy()) return;
+    if (this.busy() || this.imageBusy() || this.conflict()) return;
     this.error.set('');
     try {
       const raw = {
@@ -160,17 +198,31 @@ export class SubscriptionForm {
         nextExpectedOn: this.nextOn(),
         imagePng: this.image(),
       };
-      const serialized = JSON.stringify(raw);
+      const editing = this.editing();
+      const changes = editing
+        ? {
+            subscriptionId: editing.profile.id,
+            expectedRevision: editing.profile.revision ?? 0,
+            imageAction: raw.imagePng ? 'replace' : this.imageRemoved() ? 'remove' : 'keep',
+          }
+        : null;
+      const serialized = JSON.stringify({ ...raw, ...changes });
       if (this.payload && this.payload !== serialized) this.requestId = crypto.randomUUID();
       this.payload = serialized;
       const input = parseCreateSubscription({ ...raw, requestId: this.requestId });
       if (input.nextExpectedOn < this.context.snapshot()!.asOf)
         throw new Error('A próxima cobrança deve começar na referência da demonstração ou depois.');
       this.busy.set(true);
-      const result = await window.finDesk!.storage.createSubscription(input);
+      const storage = window.finDesk!.storage;
+      const result = changes
+        ? await storage.editSubscription(parseEditSubscription({ ...input, ...changes }))
+        : await storage.createSubscription(input);
       if (this.destroy.destroyed) return;
-      if (!result.ok) throw new Error(result.error.message);
-      this.created.emit(result.value);
+      if (!result.ok) {
+        this.conflict.set(result.error.code === 'subscription-conflict');
+        throw new Error(result.error.message);
+      }
+      this.saved.emit(result.value);
     } catch (cause) {
       if (!this.destroy.destroyed)
         this.error.set(

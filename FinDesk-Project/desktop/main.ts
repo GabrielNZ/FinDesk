@@ -46,7 +46,11 @@ import {
   StorageFailure,
 } from './storage/contracts';
 import { storageDirectory } from './storage/paths';
-import { parseCreateSubscription, parseSubscriptionId } from '../application/subscription-creation';
+import {
+  parseCreateSubscription,
+  parseEditSubscription,
+  parseSubscriptionId,
+} from '../application/subscription-creation';
 import { subscriptionPng } from './storage/subscription-image';
 import {
   APP_PAGE,
@@ -154,20 +158,27 @@ async function start(): Promise<void> {
     [STORAGE_CHANNELS.readDemo]: () => storage?.getDemo(),
     [STORAGE_CHANNELS.readPreferences]: () => storage?.getPreferences(),
   };
-  ipcMain.handle(STORAGE_CHANNELS.createSubscription, (event, ...args: unknown[]) => {
-    if (!trustedSender(event) || args.length !== 1)
-      return failure(new StorageFailure('invalid-request'));
-    try {
-      const input = parseCreateSubscription(args[0]);
-      if (input.imagePng) {
-        const image = nativeImage.createFromBuffer(subscriptionPng(input.imagePng));
-        if (image.isEmpty()) throw new StorageFailure('invalid-request');
+  for (const channel of [STORAGE_CHANNELS.createSubscription, STORAGE_CHANNELS.editSubscription]) {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (!trustedSender(event) || args.length !== 1)
+        return failure(new StorageFailure('invalid-request'));
+      try {
+        const edit =
+          channel === STORAGE_CHANNELS.editSubscription ? parseEditSubscription(args[0]) : null;
+        const input = edit ?? parseCreateSubscription(args[0]);
+        if (input.imagePng) {
+          const image = nativeImage.createFromBuffer(subscriptionPng(input.imagePng));
+          if (image.isEmpty()) throw new StorageFailure('invalid-request');
+        }
+        return (
+          (edit ? storage?.editSubscription(edit) : storage?.createSubscription(input)) ??
+          failure(new StorageFailure('unavailable'))
+        );
+      } catch {
+        return failure(new StorageFailure('invalid-request'));
       }
-      return storage?.createSubscription(input) ?? failure(new StorageFailure('unavailable'));
-    } catch {
-      return failure(new StorageFailure('invalid-request'));
-    }
-  });
+    });
+  }
   ipcMain.handle(STORAGE_CHANNELS.readSubscriptionImage, (event, ...args: unknown[]) => {
     if (!trustedSender(event) || args.length !== 1)
       return failure(new StorageFailure('invalid-request'));

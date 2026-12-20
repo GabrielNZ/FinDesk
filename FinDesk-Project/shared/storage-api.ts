@@ -64,6 +64,7 @@ export type StorageErrorCode =
   | 'invalid-request'
   | 'closed'
   | 'conflict'
+  | 'subscription-conflict'
   | 'series-conflict'
   | 'payment-conflict';
 export type StorageResult<T> =
@@ -75,10 +76,13 @@ export type StorageResult<T> =
 
 export interface StorageInfo {
   readonly environment: 'demo';
-  readonly schemaVersion: 13;
+  readonly schemaVersion: 14;
 }
 
 export interface StorageApi {
+  editSubscription(
+    value: import('./subscriptions').EditSubscription,
+  ): Promise<StorageResult<import('./subscriptions').SubscriptionCreated>>;
   createSubscription(
     value: import('./subscriptions').CreateSubscription,
   ): Promise<StorageResult<import('./subscriptions').SubscriptionCreated>>;
@@ -144,6 +148,7 @@ export interface StorageApi {
 }
 
 export const STORAGE_CHANNELS = {
+  editSubscription: 'findesk:subscription-edit',
   createSubscription: 'findesk:subscription-create',
   readSubscriptionImage: 'findesk:subscription-image-read',
   readSubscriptionCatalogue: 'findesk:subscription-catalogue-read',

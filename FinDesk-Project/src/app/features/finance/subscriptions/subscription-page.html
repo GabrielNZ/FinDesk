@@ -167,23 +167,25 @@
       <button class="restore-filters" type="button" (click)="restoreFilters()">
         <i class="pi pi-filter-slash" aria-hidden="true"></i> Restaurar filtros
       </button>
-      <button class="add-subscription" type="button" (click)="openForm()" [disabled]="adding()">
+      <button class="add-subscription" type="button" (click)="openForm()" [disabled]="!!editor()">
         <i class="pi pi-plus" aria-hidden="true"></i> Adicionar assinatura
       </button>
       <fd-card-layout-action />
     </div>
-    @if (createdId()) {
+    @if (savedId()) {
       <div class="created-notice" role="status">
-        Assinatura cadastrada.
-        @if (!createdVisible()) {
-          <button type="button" (click)="viewCreated()">Ver assinatura</button>
+        {{ edited() ? 'Assinatura atualizada.' : 'Assinatura cadastrada.' }}
+        @if (!savedVisible()) {
+          <button class="view-subscription" type="button" (click)="viewSaved()">
+            Ver assinatura
+          </button>
         }
         @if (returnQuery()) {
           <button type="button" (click)="returnToQuery()">Voltar à consulta anterior</button>
         }
       </div>
     }
-    <div class="subscription-body" [class.editor-open]="adding()">
+    <div class="subscription-body" [class.editor-open]="editor()">
       <div>
         <fd-card-board
           [content]="service"
@@ -197,8 +199,13 @@
           <p class="empty-services">Nenhuma assinatura neste filtro.</p>
         }
       </div>
-      @if (adding()) {
-        <fd-subscription-form (closed)="closeForm()" (created)="created($event)" />
+      @if (editor()) {
+        <fd-subscription-form
+          [editing]="editing()"
+          [savedImage]="editing() ? images()[editing()!.profile.id] : undefined"
+          (closed)="closeForm($event)"
+          (saved)="saved($event)"
+        />
       }
     </div>
     <ng-template #service let-id>
@@ -233,6 +240,7 @@
                   <h3>
                     <button
                       class="select-service"
+                      [title]="row.profile.name"
                       type="button"
                       [attr.aria-label]="'Selecionar ' + row.profile.name"
                       [attr.aria-pressed]="selected().includes(id)"
@@ -241,10 +249,19 @@
                       {{ row.profile.name }}
                     </button>
                   </h3>
+                  @if (canEdit(row.profile)) {
+                    <button
+                      type="button"
+                      class="service-edit"
+                      title="Editar assinatura"
+                      [attr.aria-label]="'Editar assinatura ' + row.profile.name"
+                      [disabled]="!!editor()"
+                      (click)="openForm(row)"
+                    >
+                      <i class="pi pi-pencil" aria-hidden="true"></i>
+                    </button>
+                  }
                 </div>
-                <span class="service-status">{{
-                  row.profile.status === 'active' ? 'Ativa' : 'Inativa'
-                }}</span>
                 <button
                   class="service-expand"
                   type="button"
@@ -262,6 +279,9 @@
                   ></i>
                 </button>
               </header>
+              <span class="service-status">{{
+                row.profile.status === 'active' ? 'Ativa' : 'Inativa'
+              }}</span>
               <div class="service-price">
                 <strong>{{ row.amount ? money(row.amount) : 'Conversão indisponível' }}</strong
                 ><span>{{ row.fact.periodicity === 'annual' ? 'por ano' : 'por mês' }}</span>

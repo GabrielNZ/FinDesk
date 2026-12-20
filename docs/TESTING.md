@@ -1,5 +1,7 @@
 # Verificações
 
+**F11d — Edição de assinatura manual.** Em perfis temporários, verificar migração com serviço e imagem existentes, troca entre contas na mesma moeda, rejeição de outra moeda e de itens de arquivo, repetição de pedidos, conflito entre versões e reversão de falha na gravação do recibo. No Electron, conferir lápis nos dois tamanhos, prévia com imagem e iniciais, Escape, edição concorrente, seleção, mudança para anual fora do filtro, foco em Ver assinatura e volta à consulta sem gravar layout. [Critérios da F11d](financas/EDICAO_ASSINATURAS.md).
+
 Filtro vertical F11c: teste atualizado confirma seis opções uma abaixo da outra, com ✓ sem quadrado visível, sem Todas, separadores entre grupos, todos representados pelas duas opções marcadas, combinações, contador apenas de restrições, Escape/clique fora/restauração, janela estreita e ausência de escrita financeira/layout. Padrão verificado: Ativas / Mensais e Anuais / Conta e Cartão; desmarcar a última opção restaura as duas marcas.
 
 Revisão de filtros F11c: Electron verifica botão/painel de checks, combinações dentro/entre grupos, Todas/nenhuma, atualização imediata, Escape/foco, clique fora, restauração/limpeza da seleção e limites da janela estreita, sem gravar fatos/layout. Fluxos anteriores usam os controles visíveis novos; retorno do gráfico é aguardado antes de trocar moeda e Escape da dica só é consumido quando há referência ativa. Verificações efetivas em PROJECT_STATUS.
